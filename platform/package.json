@@ -1,0 +1,30 @@
+{
+  "name": "light-the-mic-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Light The Mic artist competition platform (Cloudflare Workers + D1 + R2).",
+  "type": "module",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/unit.test.ts test/integration.test.ts",
+    "vendor": "node scripts/vendor.mjs",
+    "dev": "npm run vendor && wrangler dev --port 8787",
+    "db:migrate:local": "wrangler d1 migrations apply ltm-platform --local",
+    "db:seed:local": "wrangler d1 execute ltm-platform --local --file=./scripts/seed-cdo-2027.sql && wrangler d1 execute ltm-platform --local --file=./scripts/seed-dev-admins.sql",
+    "db:migrate:remote": "wrangler d1 migrations apply ltm-platform --remote --env production",
+    "db:seed:remote": "wrangler d1 execute ltm-platform --remote --env production --file=./scripts/seed-cdo-2027.sql && wrangler d1 execute ltm-platform --remote --env production --file=./scripts/production-draft.sql",
+    "setup:production": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/production-setup.ps1",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "deploy:production": "npm run vendor && npm test && npm run typecheck && wrangler deploy --env production"
+  },
+  "devDependencies": {
+    "@fontsource/anton": "^5.1.0",
+    "@types/node": "^24.0.0",
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^2.0.4",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.50.0"
+  }
+}

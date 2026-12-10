@@ -1,0 +1,66 @@
+# Light The Mic competition platform: Cloudflare Workers configuration.
+# Local development:  npm run dev   (uses local D1 + R2 simulation, no Cloudflare account needed)
+# Production deploy:  npm run deploy:production   (ONLY after authorization; see platform/README.md)
+
+# Different name from production, so an accidental `wrangler deploy` without --env can never replace the live Worker.
+name = "ltm-platform-dev"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[triggers]
+crons = ["0 * * * *"]   # hourly: reminders, daily YouTube checks, housekeeping
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ltm-platform"
+database_id = "00000000-0000-0000-0000-000000000000"   # local placeholder; real id is set in [env.production]
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "ltm-media-dev"
+
+[vars]
+ENVIRONMENT = "development"
+PUBLIC_BASE_URL = "http://localhost:8787"
+SITE_URL = "https://lightthemic.com"
+DEFAULT_EVENT_ID = "cdo-2027"
+EMAIL_FROM = "Light The Mic <noreply@lightthemic.com>"
+DEV_ADMIN_EMAIL = "admin@example.org"
+# Secrets for local dev live in .dev.vars (copy .dev.vars.example).
+
+# ---------------------------------------------------------------------------
+# Production: vote.lightthemic.com. See DEPLOYMENT.md. scripts/production-setup.ps1 creates the D1
+# database and R2 bucket, fills in the REPLACE values below and sets the secrets (never stored in this file):
+#   HASH_SALT, STATUS_SECRET (generated; never change after launch), RESEND_API_KEY, TURNSTILE_SECRET,
+#   FACEBOOK_APP_SECRET (optional)
+# ---------------------------------------------------------------------------
+[env.production]
+name = "ltm-platform"
+routes = [{ pattern = "vote.lightthemic.com", custom_domain = true }]
+workers_dev = false   # serve only on vote.lightthemic.com (where Cloudflare Access protects /admin)
+
+[env.production.vars]
+ENVIRONMENT = "production"
+PUBLIC_BASE_URL = "https://vote.lightthemic.com"
+SITE_URL = "https://lightthemic.com"
+DEFAULT_EVENT_ID = "cdo-2027"
+EMAIL_FROM = "Light The Mic <noreply@lightthemic.com>"
+ACCESS_TEAM_DOMAIN = "rough-cake-5de6.cloudflareaccess.com"
+ACCESS_AUD = "77acffcd65c53e2d477812fd99b08e9d4114e377212a2a1838d9acfd1f989326"
+TURNSTILE_SITE_KEY = ""
+FACEBOOK_APP_ID = ""
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "ltm-platform"
+database_id = "REPLACE-WITH-PRODUCTION-D1-ID"
+migrations_dir = "migrations"
+
+[[env.production.r2_buckets]]
+binding = "MEDIA"
+bucket_name = "ltm-media"

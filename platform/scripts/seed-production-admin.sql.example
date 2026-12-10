@@ -1,0 +1,7 @@
+-- Copy to seed-production-admin.sql (gitignored), replace the email, then run:
+--   npx wrangler d1 execute ltm-platform --remote --env production --file=./scripts/seed-production-admin.sql
+-- The email must match the address you use to sign in through Cloudflare Access.
+INSERT INTO admin_users (email, name, active, created_at)
+VALUES ('REPLACE-WITH-YOUR-EMAIL@example.org', 'Super Admin', 1, '2026-12-10T00:00:00.000Z');
+INSERT INTO role_assignments (email, event_id, role, notify_new, created_at)
+VALUES ('REPLACE-WITH-YOUR-EMAIL@example.org', '*', 'super_admin', 1, '2026-12-10T00:00:00.000Z');

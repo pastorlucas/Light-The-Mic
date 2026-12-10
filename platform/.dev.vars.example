@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local development (gitignored). Never use these values in production.
+HASH_SALT=dev-only-hash-salt-change-me
+STATUS_SECRET=dev-only-status-secret-change-me
+# Optional: test real email delivery locally
+# RESEND_API_KEY=
+# Optional: Turnstile test keys (always pass): https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+# TURNSTILE_SECRET=1x0000000000000000000000000000000AA

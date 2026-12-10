@@ -1,0 +1,4 @@
+# GitHub Pages: keep the competition platform's source code out of the public website.
+# (The platform runs separately on Cloudflare at vote.lightthemic.com.)
+exclude:
+  - platform

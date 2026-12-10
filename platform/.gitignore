@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.dev.vars
+scripts/seed-production-admin.sql
+*.log
+# Local command output pasted for review (may contain machine paths)
+*-results.txt
+# Vendored at build time by `npm run vendor` (third-party files, MIT/Apache/OFL)
+public/static/vendor/*.js
+public/static/fonts/*.woff2

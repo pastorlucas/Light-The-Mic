@@ -1,0 +1,185 @@
+# Project handoff: Light The Mic competition platform
+
+Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEPLOYMENT.md` holds the full production checklist and its progress table.
+
+**Nothing is deployed.** `vote.lightthemic.com` doesn't exist yet. The live website and the 500 Peso Challenge have not been changed.
+
+---
+
+## 1. Where everything is
+
+| What | Where |
+|---|---|
+| Git repository | `C:\Users\user\Projects\Light-The-Mic` (GitHub: `pastorlucas/Light-The-Mic`) |
+| Live website (GitHub Pages, branch `main`) | repo root: `index.html`, `CDO/`, `CDO/500-challenge/` |
+| Competition platform (Cloudflare Worker) | `platform/`. Kept out of the public site by `_config.yml` (`exclude: platform`) |
+| Backup branch | `platform-dev` on GitHub (see section 7). Never merge it into `main` without review: merging publishes the site changes listed in section 5 |
+| Production checklist | `platform/DEPLOYMENT.md` |
+| Developer notes | `platform/README.md` |
+| Production setup script | `platform/scripts/production-setup.ps1` (run through `npm run setup:production`) |
+
+## 2. The competition (CDO 2027, the platform's first event)
+
+- **Event:** Jan 29, 2027, 6:00 PM PHT, at MOGCHS (Misamis Oriental General Comprehensive High School), Cagayan de Oro.
+- **Prizes:** PHP 25,000, 8,000 and 2,000.
+- **Eligibility:** ages 16 to 35 on the event date.
+  - Solo artists, and groups of up to 10. Every group member must be eligible.
+  - Minors need guardian consent, and an admin must verify the guardian before approval.
+  - A solo artist may also take part in groups.
+- **Schedule (Philippine time):**
+  - Registration closes Jan 11, 12:00 PM.
+  - Corrections close Jan 11, 4:00 PM.
+  - Voting runs Jan 11, 6:00 PM to Jan 22, 12:00 PM.
+- **Finalists:** 2 by public vote and 3 by the judges. Ties at the cut-off go to the judging panel.
+- **Voting:** verified by an email code.
+  - **Facebook Login voting is disabled** until Meta approves the app and it passes production testing.
+  - SMS voting is disabled.
+
+## 3. What is complete
+
+**Platform code** (Cloudflare Workers + D1 + R2, TypeScript):
+- Registration:
+  - Turnstile, a hidden bot trap and a limit of 100 per hour per IP.
+  - Duplicate protection enforced in the database (migration `0002`) that still allows legitimate groups and shared contact details.
+  - Photo upload.
+  - Guardian consent for minors.
+- Private status page for each artist, with corrections and withdrawal.
+- Admin area behind Cloudflare Access:
+  - review, approve, reject or request corrections; guardian verification; contact log
+  - copy-ready Messenger templates
+  - settings, users and roles
+  - CSV export and audit log
+- Public gallery and artist pages, plus promotion tools: posters, Story images, preview cards and QR codes, with every QR checked before download.
+- Voting by email code, plus Facebook Login code that is present but switched off.
+- Finalist selection and the judges' panel.
+- Hourly scheduled job.
+- `/privacy` page, including the Facebook data deletion instructions at `#facebook-data-deletion`.
+- **Development safety:** the development shortcuts (admin bypass, visible verification codes, clock override) only work on localhost or private-network addresses, never on the production host. Tests cover this.
+
+**Tests:** 44 tests pass, and `npm run typecheck` passes. Last confirmed on Alfred on 2026-12-10.
+
+**Static site work (uncommitted on `main`; backed up on `platform-dev` only):**
+- `CDO/artists/index.html`: a new recruitment page.
+- `index.html`: the event date corrected to Jan 29, 2027, 6 PM at MOGCHS, and the dead "Event Details" button now links to `CDO/artists/`.
+- `CDO/index.html`: a link to the competition.
+- `_config.yml`: keeps `platform/` off the public website.
+
+**These go live only when merged to `main`. That requires approval.**
+
+## 4. Cloudflare: what is set up (no secrets here)
+
+| Item | State | Value |
+|---|---|---|
+| Account | Signed in. Wrangler authenticated on Alfred (`npx wrangler login`) | |
+| Zone `lightthemic.com` | Added. GoDaddy nameservers changed to Cloudflare (2026-12-10) | **Confirm the zone shows Active** |
+| Main site DNS | Should still point to GitHub Pages: four `A` records `185.199.108.153`, `.109.153`, `.110.153`, `.111.153`, plus `www`. Set to **DNS only** (grey cloud) | Verify with `-SiteCheck` |
+| R2 | Enabled | Bucket `ltm-media` is **not created yet** (Phase 1 creates it) |
+| Zero Trust team domain | Created | `rough-cake-5de6.cloudflareaccess.com` (saved in `wrangler.toml`) |
+| Access application | **Light The Mic Admin**, protecting `https://vote.lightthemic.com/admin` | Policy **Light The Mic Administrators** |
+| Access AUD tag | Saved in `wrangler.toml` | `77acffcd65c53e2d477812fd99b08e9d4114e377212a2a1838d9acfd1f989326` |
+| D1 database `ltm-platform` | **Not created yet** | Phase 1 creates it and writes its ID into `wrangler.toml` |
+| Worker `ltm-platform` at `vote.lightthemic.com` | **Not deployed** | Phase 2 |
+| Turnstile widget | **Not created yet** | Hostname `vote.lightthemic.com`, Managed mode |
+| Meta app | Facebook OAuth settings configured | Data deletion URL was refused because the page isn't live yet |
+
+The AUD tag and team domain identify the admin sign-in application. They are not secrets.
+
+**Secrets:** none are stored anywhere in the repository. They are set only in Cloudflare by `-Deploy`, using hidden prompts.
+
+| Secret | Status |
+|---|---|
+| `HASH_SALT`, `STATUS_SECRET` | Generated automatically by `-Deploy`. **Never change after launch** |
+| `TURNSTILE_SECRET` | From the Turnstile widget (not created yet) |
+| `RESEND_API_KEY` | Optional, later |
+| `FACEBOOK_APP_SECRET` | Optional; Facebook voting stays disabled regardless |
+
+**Facebook settings for Meta (exact values):**
+- Valid OAuth Redirect URI: `https://vote.lightthemic.com/auth/facebook/callback`
+- Permission: `public_profile` only. No email permission, no JavaScript SDK, no embedded browser login.
+- Data Deletion Instructions URL: `https://vote.lightthemic.com/privacy#facebook-data-deletion`
+- Privacy Policy URL: `https://vote.lightthemic.com/privacy`
+- Meta can save these only after the Worker is deployed and `/privacy` is reachable.
+
+## 5. Outstanding issues
+
+1. **The setup script was rewritten after a parser error but hasn't been run since.**
+   - The cause was a non-ASCII arrow that Windows PowerShell 5.1 read as a quote mark. The script is now plain ASCII.
+   - It still needs the parser check, then the test run (section 6, step 2).
+2. **Zone activation** is not yet confirmed. The main site and the 500 Peso Challenge need checking after the nameserver change.
+3. The **Turnstile widget** is not yet created.
+4. **Before enabling Facebook voting (later):**
+   - Consider a self-service "delete my voting data" button. Voter identities are stored only as hashes, so an emailed deletion request cannot be matched to a record without the person's help.
+5. **Capacity (later decision):**
+   - The free Workers plan allows 100,000 requests a day. Workers Paid ($5/month) may be needed during Jan 11 to 22.
+   - Resend's free plan sends 100 emails a day.
+6. When two identical registrations arrive at the same moment, one is refused. That can leave a gap in registration numbers. This is cosmetic and expected.
+
+## 6. Exactly how to resume (run from `C:\Users\user\Projects\Light-The-Mic\platform`)
+
+```powershell
+cd C:\Users\user\Projects\Light-The-Mic\platform
+git status                      # should be on branch platform-dev
+npm install                     # only if node_modules is missing
+```
+
+**Step 1. Check the setup script parses** (must print `Parse errors: 0`):
+```powershell
+$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\production-setup.ps1",[ref]$null,[ref]$e); "Parse errors: $($e.Count)"; $e | % { "$($_.Extent.StartLineNumber): $($_.Message)" }
+```
+
+**Step 2. Run the tests and type check** (expect 44 passing, no errors):
+```powershell
+npm test; npm run typecheck
+```
+
+**Step 3. Check the existing website** (read-only; also checks nameservers and GitHub Pages records):
+```powershell
+npm run setup:production -- -SiteCheck
+```
+Also confirm in the Cloudflare dashboard that `lightthemic.com` shows **Active**.
+
+**Step 4. Create the Turnstile widget** (Darren, in the Cloudflare dashboard): Turnstile, then Add widget.
+- Hostname `vote.lightthemic.com`, Managed mode.
+- Keep the site key for Phase 1 and the secret key for Phase 2.
+- Do not paste the secret key into chat.
+
+**Step 5. Phase 1: prepare** (creates the database and bucket, applies migrations, creates the event as **draft**, adds the super admin; does **not** deploy):
+```powershell
+npm run setup:production
+```
+- Type `PREPARE`.
+- If Wrangler asks to add the database or bucket to your config, answer **No**.
+- Answer **Yes** to applying migrations.
+- Enter the Turnstile **site** key (optional), the Facebook App ID (optional) and the super admin email. The email must be in the Access policy.
+- Send the output for review.
+
+**Step 6. Review, then approve deployment.** Phase 2 runs only after explicit approval:
+```powershell
+npm run setup:production -- -Deploy     # hidden prompts for secrets; type DEPLOY
+npm run setup:production -- -Verify     # read-only live checks
+```
+
+**Step 7.** Save the Meta URLs listed in section 4.
+
+## 7. Backup branch
+
+- Work is committed to the branch `platform-dev` and pushed to GitHub (`origin/platform-dev`).
+- GitHub Pages builds only from `main`, and the repo has no GitHub Actions, so pushing this branch changes nothing live.
+- To restore on another machine:
+```powershell
+git clone https://github.com/pastorlucas/Light-The-Mic.git
+cd Light-The-Mic; git checkout platform-dev; cd platform; npm install
+```
+- Excluded from git, and recreated locally as needed:
+  - `node_modules/` and `.wrangler/` (local database)
+  - `.dev.vars`, `scripts/seed-production-admin.sql` and `*-results.txt`
+  - vendored fonts and JS (`npm run vendor`)
+
+## 8. Standing rules
+
+- No deployment, DNS change, purchase or merge to `main` without explicit approval.
+- Do not modify the existing website or the 500 Peso Challenge.
+- Never weaken security checks, guardian consent, voting protections or competition rules, and never remove tests to make them pass.
+- Keep Facebook voting disabled until Meta approves the app and it passes production testing.
+- Secrets go only into Cloudflare, through hidden prompts. Never into files, chat or git.
+- Keep `scripts/production-setup.ps1` plain ASCII.
