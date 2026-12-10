@@ -323,6 +323,12 @@ $listText = Invoke-Wrangler @('secret', 'list', '--env', 'production') -AllowFai
 if ($LASTEXITCODE -eq 0) {
   $parsed = ConvertFrom-WranglerJson $listText
   if ($parsed) { $existing = @($parsed | ForEach-Object { $_.name }) }
+} else {
+  # Expected before the first deploy (no Worker yet). But if people have already registered or voted, the list
+  # must be readable: generating new HASH_SALT / STATUS_SECRET values would break their records for good.
+  $used = @(Invoke-D1 'SELECT (SELECT COUNT(*) FROM artists) + (SELECT COUNT(*) FROM voters) AS n')
+  if ($used.Count -ne 1 -or [int]$used[0].n -ne 0) { Stop-Setup 'Could not read the existing secrets from Cloudflare, and the database already has registrations or voters. Nothing was changed. Try again later.' }
+  Write-Note 'No Worker or secrets found yet (normal before the first deploy; ignore the error above)'
 }
 $secrets = @{}
 foreach ($name in @('HASH_SALT', 'STATUS_SECRET')) {

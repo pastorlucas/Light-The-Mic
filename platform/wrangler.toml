@@ -44,6 +44,7 @@ name = "ltm-platform"
 routes = [{ pattern = "vote.lightthemic.com", custom_domain = true }]
 workers_dev = false   # serve only on vote.lightthemic.com (where Cloudflare Access protects /admin)
 
+# Wrangler warns that DEV_ADMIN_EMAIL is missing here. That is intentional: never add it to production.
 [env.production.vars]
 ENVIRONMENT = "production"
 PUBLIC_BASE_URL = "https://vote.lightthemic.com"
@@ -52,13 +53,13 @@ DEFAULT_EVENT_ID = "cdo-2027"
 EMAIL_FROM = "Light The Mic <noreply@lightthemic.com>"
 ACCESS_TEAM_DOMAIN = "rough-cake-5de6.cloudflareaccess.com"
 ACCESS_AUD = "77acffcd65c53e2d477812fd99b08e9d4114e377212a2a1838d9acfd1f989326"
-TURNSTILE_SITE_KEY = ""
+TURNSTILE_SITE_KEY = "0x4AAAAAAGpotMcynrtCe85S"
 FACEBOOK_APP_ID = ""
 
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "ltm-platform"
-database_id = "REPLACE-WITH-PRODUCTION-D1-ID"
+database_id = "023560c0-0e80-4b68-a6c1-a59ea0aba151"
 migrations_dir = "migrations"
 
 [[env.production.r2_buckets]]

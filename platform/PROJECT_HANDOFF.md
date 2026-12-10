@@ -2,7 +2,7 @@
 
 Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEPLOYMENT.md` holds the full production checklist and its progress table.
 
-**Nothing is deployed.** `vote.lightthemic.com` doesn't exist yet. The live website and the 500 Peso Challenge have not been changed.
+**Phase 1 (production setup) is complete. Nothing is deployed.** Next is Phase 2, which needs Darren's explicit approval. `vote.lightthemic.com` doesn't exist yet. The live website and the 500 Peso Challenge have not been changed.
 
 ---
 
@@ -59,8 +59,20 @@ Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEP
 **Verification (run and reported by Darren, 2026-12-10, after the draft fix):**
 - `npm test`: 45 passed, 0 failed.
 - `npm run typecheck`: passed.
-- PowerShell parser check of the setup script: 0 errors. **The script changed again afterwards (section 5, item 1), so this one check must be repeated.**
+- PowerShell parser check of the setup script: 0 errors, and Phase 1 then ran to completion. **The Phase 2 part changed again afterwards (section 5, item 1), so repeat this check before Phase 2.**
 - `-SiteCheck`: all seven checks passed (main site, `www`, `/CDO/`, 500 Peso Challenge page and form, nameservers, GitHub Pages records).
+
+**Phase 1 (run and reported by Darren, 2026-12-10):**
+- D1 database and R2 bucket created, both migrations applied, Turnstile site key saved, super admin added. Facebook App ID skipped.
+- Event confirmed as `draft`: registration and voting are closed.
+- All existing website, 500 Peso Challenge and nameserver checks passed.
+- Script result: "Phase 1 complete. Nothing has been deployed."
+
+**Development sign-in cannot be used in production (code review, 2026-12-10):**
+- Wrangler warned that `DEV_ADMIN_EMAIL` is set at the top level of `wrangler.toml` but not in `env.production.vars`. **This is intended. Do not add it to production.** Wrangler does not pass top-level `vars` to a named environment.
+- Even if it were set, the Worker ignores it unless `ENVIRONMENT` is `development` **and** the address is local (`effectiveEnvironment()` in `src/lib/http.ts`). Production sets `ENVIRONMENT = "production"`.
+- In production, `/admin` accepts only a Cloudflare Access token with a valid signature, audience, issuer and expiry, for an email that is an active admin in the database.
+- The tests cover the dev header, cookie, `DEV_ADMIN_EMAIL`, test clock, on-screen codes and Turnstile bypass.
 
 **Static site work (uncommitted on `main`; backed up on `platform-dev` only):**
 - `CDO/artists/index.html`: a new recruitment page.
@@ -77,13 +89,13 @@ Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEP
 | Account | Signed in. Wrangler authenticated on Alfred (`npx wrangler login`) | |
 | Zone `lightthemic.com` | Added. GoDaddy nameservers changed to Cloudflare (2026-12-10) | **Active** (confirmed in the dashboard). Nameservers `rodney.ns.cloudflare.com` and `tiffany.ns.cloudflare.com`, confirmed through Cloudflare and Google public DNS |
 | Main site DNS | Points to GitHub Pages: `A` records `185.199.108.153`, `.109.153`, `.110.153`, `.111.153`, plus `www`. Keep **DNS only** (grey cloud) | `-SiteCheck` passed |
-| R2 | Enabled | Bucket `ltm-media` is **not created yet** (Phase 1 creates it) |
+| R2 | Enabled | Bucket `ltm-media` **created** (Phase 1) |
 | Zero Trust team domain | Created | `rough-cake-5de6.cloudflareaccess.com` (saved in `wrangler.toml`) |
 | Access application | **Light The Mic Admin**, protecting `https://vote.lightthemic.com/admin` | Policy **Light The Mic Administrators** |
 | Access AUD tag | Saved in `wrangler.toml` | `77acffcd65c53e2d477812fd99b08e9d4114e377212a2a1838d9acfd1f989326` |
-| D1 database `ltm-platform` | **Not created yet** | Phase 1 creates it and writes its ID into `wrangler.toml` |
+| D1 database `ltm-platform` | **Created** (Phase 1), migrations `0001` and `0002` applied | ID saved in `wrangler.toml` (not a secret) |
 | Worker `ltm-platform` at `vote.lightthemic.com` | **Not deployed** | Phase 2 |
-| Turnstile widget | **Created** (reported 2026-12-11) | Site key goes into `wrangler.toml` at the Phase 1 prompt. Secret key only at the Phase 2 hidden prompt |
+| Turnstile widget | **Created** (reported 2026-12-11) | Site key (public) saved in `wrangler.toml`. Secret key only at the Phase 2 hidden prompt |
 | Meta app | Facebook OAuth settings configured | Data deletion URL was refused because the page isn't live yet |
 
 The AUD tag and team domain identify the admin sign-in application. They are not secrets.
@@ -106,16 +118,17 @@ The AUD tag and team domain identify the admin sign-in application. They are not
 
 ## 5. Outstanding issues
 
-1. **Setup script: Phase 1 has not been run yet.** Fixes so far:
+1. **Setup script: Phase 1 has run. Phase 2 (`-Deploy`) has not.** Fixes so far:
    - **Parser error:** caused by a non-ASCII arrow that Windows PowerShell 5.1 read as a quote mark. The script is now plain ASCII.
    - **Draft fix (2026-12-10):** the seed used to create the event as `active` and set it to `draft` in a second step, so a failure in between could leave it open.
      - `seed-cdo-2027.sql` now creates it as `draft`. Only the development seed (`seed-dev-admins.sql`) opens it, for local use and tests.
      - Phase 1 and Phase 2 both stop if the production event is not `draft`.
      - A new test checks that a freshly seeded event refuses registration and voting.
    - **Hidden output fix (2026-12-10, after the checks in section 3):** `Invoke-WranglerVisible` was called inside `if (...)`, so PowerShell captured Wrangler's output. That hid its questions and could report a failed bucket, migration, seed or secret upload as successful. Each call now stands on its own line and is followed by a `$LASTEXITCODE` check.
-   - Repeat the parser check (section 6, step 1) before running Phase 1. The tests do not cover this script.
+   - **Secret overwrite guard (2026-12-10, after Phase 1; not yet run):** if Cloudflare's secret list cannot be read, Phase 2 now stops when registrations or voters exist. Before, it would have generated new `HASH_SALT` and `STATUS_SECRET` values.
+   - Repeat the parser check (section 6, step 1) before running Phase 2. The tests do not cover this script.
 2. Done: the zone is Active, and the main site and 500 Peso Challenge passed `-SiteCheck`.
-3. The Turnstile widget is created. Its site key is not yet in `wrangler.toml`; Phase 1 prompts for it.
+3. Done: the Turnstile widget is created and its site key is saved. Its secret key is entered in Phase 2.
 4. **Before enabling Facebook voting (later):**
    - Consider a self-service "delete my voting data" button. Voter identities are stored only as hashes, so an emailed deletion request cannot be matched to a record without the person's help.
 5. **Capacity (later decision):**
@@ -148,10 +161,10 @@ npm run setup:production -- -SiteCheck
 Also confirm in the Cloudflare dashboard that `lightthemic.com` shows **Active**.
 
 **Step 4. Turnstile widget: already created.** In the Cloudflare dashboard, confirm hostname `vote.lightthemic.com` and Managed mode.
-- Keep the site key for Phase 1 and the secret key for Phase 2.
+- Have the secret key ready for Phase 2.
 - Do not paste the secret key into chat.
 
-**Step 5. Phase 1: prepare** (creates the database and bucket, applies migrations, creates the event as **draft**, adds the super admin; does **not** deploy):
+**Step 5. Phase 1: prepare. DONE 2026-12-10; no need to repeat.** For reference (it creates the database and bucket, applies migrations, creates the event as **draft**, adds the super admin; does **not** deploy):
 ```powershell
 npm run setup:production
 ```
@@ -161,11 +174,16 @@ npm run setup:production
 - Enter the Turnstile **site** key (optional), the Facebook App ID (optional) and the super admin email. The email must be in the Access policy.
 - Send the output for review.
 
-**Step 6. Review, then approve deployment.** Phase 2 runs only after explicit approval:
+**Step 6. Phase 2: secrets and deploy.** Only after Darren's explicit approval:
 ```powershell
+npm run vendor; npx wrangler deploy --env production --dry-run     # builds only; nothing is uploaded
 npm run setup:production -- -Deploy     # hidden prompts for secrets; type DEPLOY
-npm run setup:production -- -Verify     # read-only live checks
+npm run setup:production -- -Verify     # read-only live checks; wait a few minutes after deploying
 ```
+- The dry run must list `ENVIRONMENT` as `production` and must not list `DEV_ADMIN_EMAIL`.
+- `HASH_SALT` and `STATUS_SECRET` are generated. Paste the Turnstile **secret** key at its hidden prompt. Leave the Resend key and Facebook App Secret blank.
+- If Wrangler asks to create the `ltm-platform` Worker, answer **Yes**.
+- If it asks for `PREPARE` instead of `DEPLOY`, npm dropped the option: press Ctrl+C.
 
 **Step 7.** Save the Meta URLs listed in section 4.
 

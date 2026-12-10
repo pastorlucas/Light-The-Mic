@@ -1,6 +1,6 @@
 # Production deployment: vote.lightthemic.com
 
-**Status: preparation in progress. Nothing is deployed. Do not deploy until approved.**
+**Status: Phase 1 complete. Nothing is deployed. Do not deploy until approved.**
 
 ## Progress record
 
@@ -8,18 +8,19 @@
 |---|---|---|
 | 1. Zone added to Cloudflare | Done (reported 2026-12-10) | `lightthemic.com` |
 | 2. GoDaddy nameservers changed to Cloudflare | Done. **Zone Active** (confirmed in the dashboard) | `rodney.ns.cloudflare.com` and `tiffany.ns.cloudflare.com`, confirmed through Cloudflare and Google public DNS. `-SiteCheck`: all seven checks passed, including the ₱500 Challenge |
-| 3. R2 enabled | Done (reported 2026-12-10) | Bucket `ltm-media` is created by Phase 1 |
+| 3. R2 enabled | Done (reported 2026-12-10) | Bucket `ltm-media` created in Phase 1 |
 | 4. Zero Trust Access application | Done (reported 2026-12-10) | Name: **Light The Mic Admin**. Protected URL: `https://vote.lightthemic.com/admin`. Policy: **Light The Mic Administrators** |
 | 4a. Access team domain | Done (2026-12-10) | `rough-cake-5de6.cloudflareaccess.com`, saved in `wrangler.toml` |
 | 4b. Access AUD tag | Done (2026-12-10) | 64 hex characters, saved in `wrangler.toml` |
-| 5. Turnstile widget | Done (reported 2026-12-11) | The site key (public) is entered at the Phase 1 prompt. The secret key is entered only at the hidden Phase 2 prompt |
+| 5. Turnstile widget | Done (reported 2026-12-11) | The site key (public) is saved in `wrangler.toml`. The secret key is entered only at the hidden Phase 2 prompt |
 | Off-site backup | Done (2026-12-10) | Branch `platform-dev` pushed. Local and remote at `e08bfe3`. `main` unchanged at `fae5af7` |
 | 6. `npx wrangler login` | Done (reported 2026-12-10) | |
 | Setup script fix | Done (2026-12-10) | First run failed with a ParserError. A `→` character read as Windows-1252 turned into a quote mark. The script is now plain ASCII. `npm run setup:production -- -SiteCheck` checks the existing site read-only |
 | Draft fix | Done (2026-12-10). 45 tests passed, 0 failed; type check passed; parser 0 errors (run by Darren) | The event is now created as `draft` in one step, and Phases 1 and 2 stop if it isn't `draft` |
-| Hidden output fix | Code done (2026-12-10), after the checks above. **Repeat the parser check** | Wrangler's questions were hidden and some failures could be reported as success. Every Wrangler step now shows its output and stops on failure |
-| 7. Phase 1 (prepare, no deploy) | **Next,** once the parser check is repeated | Creates D1 and R2, fills in `database_id`, applies migrations, seeds a draft event, adds the super admin |
-| 8. Phase 2 (secrets + deploy) | **Blocked: needs Phase 1 review + deployment approval** | |
+| Hidden output fix | Done (2026-12-10). Phase 1 ran with it | Wrangler's questions were hidden and some failures could be reported as success. Every Wrangler step now shows its output and stops on failure |
+| 7. Phase 1 (prepare, no deploy) | **Done** (run by Darren, 2026-12-10) | D1 and R2 created, `database_id` saved, both migrations applied, event confirmed `draft`, super admin added, all site checks passed. Wrangler's `DEV_ADMIN_EMAIL` warning is intended: never add it to production |
+| Secret overwrite guard | Code done (2026-12-10), after Phase 1. **Repeat the parser check** | Phase 2 stops rather than regenerating `HASH_SALT` and `STATUS_SECRET` if the secret list can't be read and registrations or voters exist |
+| 8. Phase 2 (secrets + deploy) | **Next. Configuration reviewed; needs deployment approval** | Commands in `PROJECT_HANDOFF.md`, section 6, step 6 |
 | 9. Phase 3 (verify) | Blocked by 8 | |
 | 10. Meta URLs | Blocked by 9 | |
 
