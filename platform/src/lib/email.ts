@@ -8,7 +8,7 @@ export interface OutboundEmail {
   to: string;
   subject: string;
   text: string;
-  /** Do not record the subject (e.g. one-time codes). */
+  /** Voter emails (one-time codes): do not record the subject or the address, only its domain. */
   sensitive?: boolean;
 }
 
@@ -25,7 +25,7 @@ export async function sendEmail(env: Env, db: D1Database, m: OutboundEmail, now 
     try {
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json', 'User-Agent': 'LightTheMic/1.0' },
         body: JSON.stringify({ from: env.EMAIL_FROM, to: [m.to], subject: m.subject, text: m.text }),
       });
       const j = (await r.json().catch(() => ({}))) as { id?: string };
@@ -34,7 +34,8 @@ export async function sendEmail(env: Env, db: D1Database, m: OutboundEmail, now 
         providerId = j.id ?? null;
       } else {
         status = 'failed';
-        error = JSON.stringify(j).slice(0, 500);
+        // The provider's message can repeat the recipient's address.
+        error = m.sensitive ? `HTTP ${r.status}` : JSON.stringify(j).slice(0, 500);
       }
     } catch (e) {
       status = 'failed';
@@ -47,7 +48,7 @@ export async function sendEmail(env: Env, db: D1Database, m: OutboundEmail, now 
     .prepare(
       'INSERT INTO notifications (event_id, artist_id, kind, to_address, subject, status, provider_id, error, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
     )
-    .bind(m.eventId, m.artistId ?? null, m.kind, m.to, m.sensitive ? null : m.subject, status, providerId, error, iso(now))
+    .bind(m.eventId, m.artistId ?? null, m.kind, m.sensitive ? `*@${m.to.split('@').pop()}` : m.to, m.sensitive ? null : m.subject, status, providerId, error, iso(now))
     .run();
   return status;
 }

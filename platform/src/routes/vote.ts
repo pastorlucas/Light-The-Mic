@@ -135,7 +135,8 @@ export async function emailStart(app: App, eventId: string): Promise<Response> {
     },
     app.now,
   );
-  if (status === 'failed') return json({ error: "We couldn't send the email. Please check the address and try again." }, 502);
+  // 'skipped' means no email provider is configured: only development can continue (it shows the code on screen).
+  if (status === 'failed' || (status === 'skipped' && env.ENVIRONMENT !== 'development')) return json({ error: "We couldn't send the email. Please check the address and try again." }, 502);
   const dev = env.ENVIRONMENT === 'development' && status === 'skipped' ? { devCode: code } : {};
   return json({ ok: true, domain, disposable: DISPOSABLE_DOMAINS.has(domain), ...dev });
 }
@@ -201,7 +202,7 @@ export async function facebookCallback(app: App): Promise<Response> {
   if (!state || app.url.searchParams.get('state') !== state) return redirect(`/${eventId || env.DEFAULT_EVENT_ID}?fb=error`, 302, { 'Set-Cookie': clear });
   const code = app.url.searchParams.get('code');
   const e = await getEvent(env.DB, eventId);
-  if (!code || !e || !env.FACEBOOK_APP_ID || !env.FACEBOOK_APP_SECRET) return redirect(`${back || '/'}?fb=cancelled`, 302, { 'Set-Cookie': clear });
+  if (!code || !e || !e.config.facebook_voting_enabled || !env.FACEBOOK_APP_ID || !env.FACEBOOK_APP_SECRET) return redirect(`${back || '/'}?fb=cancelled`, 302, { 'Set-Cookie': clear });
   try {
     const tokenRes = await fetch(
       `https://graph.facebook.com/${FB_VERSION}/oauth/access_token?${new URLSearchParams({

@@ -472,6 +472,36 @@ test('phase 3: build a realistic tally', async () => {
   }
 });
 
+test('phase 3: voter addresses are not stored, and Facebook sign-in is refused while disabled', async () => {
+  const p = setup({ RESEND_API_KEY: 'test-key', FACEBOOK_APP_ID: '123456', FACEBOOK_APP_SECRET: 'test-app-secret' });
+  const stubbed = globalThis.fetch;
+  let sent: { url: string; headers: Headers; body: string } | null = null as { url: string; headers: Headers; body: string } | null;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    sent = { url: String(input), headers: new Headers(init?.headers), body: String(init?.body) };
+    return new Response(JSON.stringify({ id: 'email-1' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    const res = await p.request('/api/events/cdo-2027/voter/email-start', { method: 'POST', now: TIMES.voting1, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'private.voter@example.com' }) });
+    assert.equal(res.status, 200);
+    assert.ok(!('devCode' in ((await res.json()) as Record<string, unknown>)), 'a code that was emailed is never shown on screen');
+  } finally {
+    globalThis.fetch = stubbed;
+  }
+  assert.equal(sent?.url, 'https://api.resend.com/emails');
+  assert.ok(sent?.headers.get('User-Agent'));
+  assert.ok(sent?.body.includes('private.voter@example.com'));
+  const row = p.sqlite.prepare("SELECT to_address, subject, status FROM notifications WHERE kind = 'vote_code'").get() as { to_address: string; subject: string | null; status: string };
+  assert.equal(row.to_address, '*@example.com');
+  assert.equal(row.subject, null);
+  assert.equal(row.status, 'sent');
+
+  // The event setting alone must stop Facebook sign-in, even with app credentials configured and a matching state cookie.
+  assert.equal((await p.request('/auth/facebook/start?event=cdo-2027', { now: TIMES.voting1 })).status, 404);
+  const cb = await p.request('/auth/facebook/callback?state=abc&code=xyz', { now: TIMES.voting1, cookies: { ltm_fbstate: 'abc|cdo-2027|/cdo-2027' } });
+  assert.ok(loc(cb).includes('fb=cancelled'));
+  assert.equal((p.sqlite.prepare('SELECT COUNT(*) AS n FROM voters').get() as { n: number }).n, 0);
+});
+
 test('phase 4: results cannot be locked during voting or with held votes', async () => {
   const during = await adminPost('/admin/e/cdo-2027/results', { op: 'lock' }, CDO_ADMIN, TIMES.voting3);
   assert.ok(loc(during).includes('after voting closes'));
