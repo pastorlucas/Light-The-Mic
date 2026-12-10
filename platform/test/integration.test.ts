@@ -606,6 +606,24 @@ test('production: development sign-in, test clock, vote codes and Turnstile bypa
   }
 });
 
+test('production: the seeded event is draft, so registration and voting are closed', async () => {
+  // Development mode skips Turnstile and allows the test clock, so only the draft status can refuse these requests.
+  const p = setup({}, { devSeed: false });
+  assert.equal((p.sqlite.prepare("SELECT status FROM events WHERE id = 'cdo-2027'").get() as { status: string }).status, 'draft');
+  for (const now of [TIMES.registration, TIMES.voting1]) {
+    for (const path of ['/cdo-2027', '/cdo-2027/register', '/api/events/cdo-2027/public']) {
+      assert.equal((await p.request(path, { now })).status, 404, `${path} at ${now}`);
+    }
+  }
+  const reg = await p.request('/api/events/cdo-2027/register', { method: 'POST', now: TIMES.registration, body: regForm(), ip: freshIp() });
+  assert.equal(reg.status, 409);
+  assert.equal((p.sqlite.prepare('SELECT COUNT(*) AS n FROM artists').get() as { n: number }).n, 0);
+  const otp = await p.request('/api/events/cdo-2027/voter/email-start', { method: 'POST', now: TIMES.voting1, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'voter@example.com' }) });
+  assert.equal(otp.status, 409);
+  assert.equal((p.sqlite.prepare('SELECT COUNT(*) AS n FROM email_otps').get() as { n: number }).n, 0);
+  assert.equal((await p.request('/privacy')).status, 200);
+});
+
 test('admin: exports and audit log', async () => {
   const csv = await (await h.request('/admin/e/cdo-2027/export/artists.csv', { admin: CDO_ADMIN })).text();
   assert.ok(csv.includes('LTM-CDO-0001') && csv.includes('reg_number'));

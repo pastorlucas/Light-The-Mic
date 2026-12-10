@@ -45,10 +45,11 @@ function Invoke-Wrangler {
 }
 
 # Runs wrangler with its output shown on screen, so any question it asks is visible and can be answered.
+# Call it on its own line, then test $LASTEXITCODE. Never use it inside if (...) or assign its result:
+# PowerShell would capture the output, which hides wrangler's questions and makes failures look like success.
 function Invoke-WranglerVisible {
   param([string[]]$WranglerArgs)
   & npx --yes wrangler @WranglerArgs
-  return ($LASTEXITCODE -eq 0)
 }
 
 # Extracts the JSON array/object from wrangler output (ignores any banner lines).
@@ -76,6 +77,18 @@ function Invoke-D1([string]$sql) {
   if ($r -is [array]) { $r = $r[0] }
   # Emit only real rows, so @(Invoke-D1 ...) has Count 0 for an empty result (@($null) would be 1).
   if ($r -and $r.results) { $r.results | Where-Object { $null -ne $_ } }
+}
+
+# Stops unless the production event exists and is DRAFT (registration and voting closed).
+function Assert-EventDraft {
+  $ev = @(Invoke-D1 "SELECT id, status FROM events WHERE id = 'cdo-2027'")
+  if ($ev.Count -ne 1) { Stop-Setup 'The CDO 2027 event was not found in the production database. Run Phase 1: npm run setup:production' }
+  if ($ev[0].status -ne 'draft') {
+    Write-Host "   The event status is '$($ev[0].status)', not 'draft'. To close it, run:" -ForegroundColor Red
+    Write-Host "   npx wrangler d1 execute $DbName --remote --env production --file=./scripts/production-draft.sql" -ForegroundColor Red
+    Stop-Setup 'The event must be draft. Nothing was deployed.'
+  }
+  Write-Ok 'Event status is draft (registration and voting closed)'
 }
 
 function Get-RandomHex([int]$bytes) {
@@ -201,7 +214,7 @@ if (-not $Deploy) {
   Write-Host 'Phase 1 creates free-tier resources in the Cloudflare account (D1 database, R2 bucket),' -ForegroundColor White
   Write-Host 'applies database migrations and creates the CDO 2027 event as DRAFT. It does NOT deploy.' -ForegroundColor White
   Write-Host 'If Wrangler asks whether to add a database or bucket to your config file, answer NO' -ForegroundColor White
-  Write-Host '(this script writes wrangler.toml itself). Answer YES when it asks to apply migrations.' -ForegroundColor White
+  Write-Host '(this script writes wrangler.toml itself). Answer YES when it asks to apply migrations or to run the event SQL file.' -ForegroundColor White
   $go = Read-Host 'Type PREPARE to continue'
   if ($go -ne 'PREPARE') { Stop-Setup 'Cancelled.' }
 
@@ -210,7 +223,8 @@ if (-not $Deploy) {
   $db = $dbs | Where-Object { $_.name -eq $DbName } | Select-Object -First 1
   if (-not $db) {
     Write-Note 'Creating database...'
-    if (-not (Invoke-WranglerVisible @('d1', 'create', $DbName))) { Stop-Setup 'Could not create the D1 database.' }
+    Invoke-WranglerVisible @('d1', 'create', $DbName)
+    if ($LASTEXITCODE -ne 0) { Stop-Setup 'Could not create the D1 database.' }
     $dbs = ConvertFrom-WranglerJson (Invoke-Wrangler @('d1', 'list', '--json'))
     $db = $dbs | Where-Object { $_.name -eq $DbName } | Select-Object -First 1
   }
@@ -224,7 +238,8 @@ if (-not $Deploy) {
   $list = Invoke-Wrangler @('r2', 'bucket', 'list') -AllowFail
   if ($list -match "(?m)^\s*name:\s+$Bucket\s*$") { Write-Ok 'Bucket exists' }
   else {
-    if (-not (Invoke-WranglerVisible @('r2', 'bucket', 'create', $Bucket))) {
+    Invoke-WranglerVisible @('r2', 'bucket', 'create', $Bucket)
+    if ($LASTEXITCODE -ne 0) {
       Stop-Setup 'Could not create the R2 bucket. R2 must first be enabled in the Cloudflare dashboard (R2 Object Storage). Enable it, then re-run.'
     }
     Write-Ok 'Bucket created'
@@ -262,19 +277,17 @@ if (-not $Deploy) {
   } else { Write-Ok 'Facebook App ID already set' }
 
   Write-Step 'Database migrations'
-  if (-not (Invoke-WranglerVisible @('d1', 'migrations', 'apply', $DbName, '--remote', '--env', 'production'))) { Stop-Setup 'Migrations failed.' }
+  Invoke-WranglerVisible @('d1', 'migrations', 'apply', $DbName, '--remote', '--env', 'production')
+  if ($LASTEXITCODE -ne 0) { Stop-Setup 'Migrations failed.' }
   Write-Ok 'Migrations applied'
 
   Write-Step 'CDO 2027 event (created as DRAFT)'
   $ev = @(Invoke-D1 "SELECT id, status FROM events WHERE id = 'cdo-2027'")
   if ($ev.Count -eq 0) {
-    if (-not (Invoke-WranglerVisible @('d1', 'execute', $DbName, '--remote', '--env', 'production', '--file', './scripts/seed-cdo-2027.sql'))) { Stop-Setup 'Seeding the event failed.' }
-    if (-not (Invoke-WranglerVisible @('d1', 'execute', $DbName, '--remote', '--env', 'production', '--file', './scripts/production-draft.sql'))) { Stop-Setup 'Setting the event to draft failed. Do not deploy; re-run this script.' }
-    $ev = @(Invoke-D1 "SELECT id, status FROM events WHERE id = 'cdo-2027'")
+    Invoke-WranglerVisible @('d1', 'execute', $DbName, '--remote', '--env', 'production', '--file', './scripts/seed-cdo-2027.sql')
+    if ($LASTEXITCODE -ne 0) { Stop-Setup 'Seeding the event failed.' }
   }
-  if ($ev.Count -eq 0) { Stop-Setup 'The event could not be created.' }
-  if ($ev[0].status -ne 'draft') { Write-Host "   NOTE event status is '$($ev[0].status)' (left unchanged; this script only ever creates it as draft)." -ForegroundColor Magenta }
-  else { Write-Ok 'Event exists with status draft' }
+  Assert-EventDraft
 
   Write-Step 'Super administrator'
   $admins = @(Invoke-D1 "SELECT email FROM role_assignments WHERE role = 'super_admin' AND event_id = '*'")
@@ -302,9 +315,7 @@ foreach ($ph in @('REPLACE-WITH-PRODUCTION-D1-ID', 'REPLACE.cloudflareaccess.com
   if ($t.Contains($ph)) { Stop-Setup "wrangler.toml still contains $ph. Run Phase 1 first: npm run setup:production" }
 }
 Write-Ok 'wrangler.toml is complete'
-$ev = @(Invoke-D1 "SELECT status FROM events WHERE id = 'cdo-2027'")
-if ($ev.Count -eq 0) { Stop-Setup 'The event is missing. Run Phase 1 first.' }
-Write-Ok "Event status: $($ev[0].status)"
+Assert-EventDraft
 
 Write-Step 'Secrets (stored only in Cloudflare; never printed)'
 $existing = @()
@@ -331,7 +342,7 @@ foreach ($o in $optional) {
 
 Write-Host ''
 Write-Host 'Phase 2 uploads the secrets above and deploys the Worker to https://vote.lightthemic.com' -ForegroundColor White
-Write-Host 'with the event in its current status. The existing website and 500 Peso Challenge are not touched.' -ForegroundColor White
+Write-Host 'with the event in draft (registration and voting closed). The existing website and 500 Peso Challenge are not touched.' -ForegroundColor White
 $go = Read-Host 'Type DEPLOY to continue'
 if ($go -ne 'DEPLOY') { $secrets.Clear(); Stop-Setup 'Cancelled. Nothing was uploaded.' }
 
@@ -339,7 +350,8 @@ if ($secrets.Count -gt 0) {
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ('ltm-' + [Guid]::NewGuid().ToString('N') + '.json')
   try {
     [IO.File]::WriteAllText($tmp, ($secrets | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
-    if (-not (Invoke-WranglerVisible @('secret', 'bulk', $tmp, '--env', 'production'))) { throw 'Uploading secrets failed.' }
+    Invoke-WranglerVisible @('secret', 'bulk', $tmp, '--env', 'production')
+    if ($LASTEXITCODE -ne 0) { throw 'Uploading secrets failed.' }
     Write-Ok "$($secrets.Count) secret(s) uploaded"
   } finally {
     if (Test-Path $tmp) {

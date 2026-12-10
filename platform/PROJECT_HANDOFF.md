@@ -29,7 +29,7 @@ Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEP
 - **Schedule (Philippine time):**
   - Registration closes Jan 11, 12:00 PM.
   - Corrections close Jan 11, 4:00 PM.
-  - Voting runs Jan 11, 6:00 PM to Jan 22, 12:00 PM.
+  - Voting runs Jan 11, 6:00 PM to **Jan 22, 6:00 PM** (confirmed by Darren 2026-12-10; the code, seed and tests already used 6:00 PM).
 - **Finalists:** 2 by public vote and 3 by the judges. Ties at the cut-off go to the judging panel.
 - **Voting:** verified by an email code.
   - **Facebook Login voting is disabled** until Meta approves the app and it passes production testing.
@@ -56,7 +56,11 @@ Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEP
 - `/privacy` page, including the Facebook data deletion instructions at `#facebook-data-deletion`.
 - **Development safety:** the development shortcuts (admin bypass, visible verification codes, clock override) only work on localhost or private-network addresses, never on the production host. Tests cover this.
 
-**Tests:** 44 tests pass, and `npm run typecheck` passes. Last confirmed on Alfred on 2026-12-10.
+**Verification (run and reported by Darren, 2026-12-10, after the draft fix):**
+- `npm test`: 45 passed, 0 failed.
+- `npm run typecheck`: passed.
+- PowerShell parser check of the setup script: 0 errors. **The script changed again afterwards (section 5, item 1), so this one check must be repeated.**
+- `-SiteCheck`: all seven checks passed (main site, `www`, `/CDO/`, 500 Peso Challenge page and form, nameservers, GitHub Pages records).
 
 **Static site work (uncommitted on `main`; backed up on `platform-dev` only):**
 - `CDO/artists/index.html`: a new recruitment page.
@@ -71,15 +75,15 @@ Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEP
 | Item | State | Value |
 |---|---|---|
 | Account | Signed in. Wrangler authenticated on Alfred (`npx wrangler login`) | |
-| Zone `lightthemic.com` | Added. GoDaddy nameservers changed to Cloudflare (2026-12-10) | **Confirm the zone shows Active** |
-| Main site DNS | Should still point to GitHub Pages: four `A` records `185.199.108.153`, `.109.153`, `.110.153`, `.111.153`, plus `www`. Set to **DNS only** (grey cloud) | Verify with `-SiteCheck` |
+| Zone `lightthemic.com` | Added. GoDaddy nameservers changed to Cloudflare (2026-12-10) | **Active** (confirmed in the dashboard). Nameservers `rodney.ns.cloudflare.com` and `tiffany.ns.cloudflare.com`, confirmed through Cloudflare and Google public DNS |
+| Main site DNS | Points to GitHub Pages: `A` records `185.199.108.153`, `.109.153`, `.110.153`, `.111.153`, plus `www`. Keep **DNS only** (grey cloud) | `-SiteCheck` passed |
 | R2 | Enabled | Bucket `ltm-media` is **not created yet** (Phase 1 creates it) |
 | Zero Trust team domain | Created | `rough-cake-5de6.cloudflareaccess.com` (saved in `wrangler.toml`) |
 | Access application | **Light The Mic Admin**, protecting `https://vote.lightthemic.com/admin` | Policy **Light The Mic Administrators** |
 | Access AUD tag | Saved in `wrangler.toml` | `77acffcd65c53e2d477812fd99b08e9d4114e377212a2a1838d9acfd1f989326` |
 | D1 database `ltm-platform` | **Not created yet** | Phase 1 creates it and writes its ID into `wrangler.toml` |
 | Worker `ltm-platform` at `vote.lightthemic.com` | **Not deployed** | Phase 2 |
-| Turnstile widget | **Not created yet** | Hostname `vote.lightthemic.com`, Managed mode |
+| Turnstile widget | **Created** (reported 2026-12-11) | Site key goes into `wrangler.toml` at the Phase 1 prompt. Secret key only at the Phase 2 hidden prompt |
 | Meta app | Facebook OAuth settings configured | Data deletion URL was refused because the page isn't live yet |
 
 The AUD tag and team domain identify the admin sign-in application. They are not secrets.
@@ -89,7 +93,7 @@ The AUD tag and team domain identify the admin sign-in application. They are not
 | Secret | Status |
 |---|---|
 | `HASH_SALT`, `STATUS_SECRET` | Generated automatically by `-Deploy`. **Never change after launch** |
-| `TURNSTILE_SECRET` | From the Turnstile widget (not created yet) |
+| `TURNSTILE_SECRET` | From the Turnstile widget (created). Entered only at the Phase 2 hidden prompt |
 | `RESEND_API_KEY` | Optional, later |
 | `FACEBOOK_APP_SECRET` | Optional; Facebook voting stays disabled regardless |
 
@@ -102,11 +106,16 @@ The AUD tag and team domain identify the admin sign-in application. They are not
 
 ## 5. Outstanding issues
 
-1. **The setup script was rewritten after a parser error but hasn't been run since.**
-   - The cause was a non-ASCII arrow that Windows PowerShell 5.1 read as a quote mark. The script is now plain ASCII.
-   - It still needs the parser check, then the test run (section 6, step 2).
-2. **Zone activation** is not yet confirmed. The main site and the 500 Peso Challenge need checking after the nameserver change.
-3. The **Turnstile widget** is not yet created.
+1. **Setup script: Phase 1 has not been run yet.** Fixes so far:
+   - **Parser error:** caused by a non-ASCII arrow that Windows PowerShell 5.1 read as a quote mark. The script is now plain ASCII.
+   - **Draft fix (2026-12-10):** the seed used to create the event as `active` and set it to `draft` in a second step, so a failure in between could leave it open.
+     - `seed-cdo-2027.sql` now creates it as `draft`. Only the development seed (`seed-dev-admins.sql`) opens it, for local use and tests.
+     - Phase 1 and Phase 2 both stop if the production event is not `draft`.
+     - A new test checks that a freshly seeded event refuses registration and voting.
+   - **Hidden output fix (2026-12-10, after the checks in section 3):** `Invoke-WranglerVisible` was called inside `if (...)`, so PowerShell captured Wrangler's output. That hid its questions and could report a failed bucket, migration, seed or secret upload as successful. Each call now stands on its own line and is followed by a `$LASTEXITCODE` check.
+   - Repeat the parser check (section 6, step 1) before running Phase 1. The tests do not cover this script.
+2. Done: the zone is Active, and the main site and 500 Peso Challenge passed `-SiteCheck`.
+3. The Turnstile widget is created. Its site key is not yet in `wrangler.toml`; Phase 1 prompts for it.
 4. **Before enabling Facebook voting (later):**
    - Consider a self-service "delete my voting data" button. Voter identities are stored only as hashes, so an emailed deletion request cannot be matched to a record without the person's help.
 5. **Capacity (later decision):**
@@ -127,7 +136,7 @@ npm install                     # only if node_modules is missing
 $e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\production-setup.ps1",[ref]$null,[ref]$e); "Parse errors: $($e.Count)"; $e | % { "$($_.Extent.StartLineNumber): $($_.Message)" }
 ```
 
-**Step 2. Run the tests and type check** (expect 44 passing, no errors):
+**Step 2. Run the tests and type check** (expect 45 passing, no errors):
 ```powershell
 npm test; npm run typecheck
 ```
@@ -138,8 +147,7 @@ npm run setup:production -- -SiteCheck
 ```
 Also confirm in the Cloudflare dashboard that `lightthemic.com` shows **Active**.
 
-**Step 4. Create the Turnstile widget** (Darren, in the Cloudflare dashboard): Turnstile, then Add widget.
-- Hostname `vote.lightthemic.com`, Managed mode.
+**Step 4. Turnstile widget: already created.** In the Cloudflare dashboard, confirm hostname `vote.lightthemic.com` and Managed mode.
 - Keep the site key for Phase 1 and the secret key for Phase 2.
 - Do not paste the secret key into chat.
 
@@ -149,7 +157,7 @@ npm run setup:production
 ```
 - Type `PREPARE`.
 - If Wrangler asks to add the database or bucket to your config, answer **No**.
-- Answer **Yes** to applying migrations.
+- Answer **Yes** to applying migrations, and to running the event SQL file if asked.
 - Enter the Turnstile **site** key (optional), the Facebook App ID (optional) and the super admin email. The email must be in the Access policy.
 - Send the output for review.
 
@@ -178,6 +186,7 @@ cd Light-The-Mic; git checkout platform-dev; cd platform; npm install
 ## 8. Standing rules
 
 - No deployment, DNS change, purchase or merge to `main` without explicit approval.
+- Keep registration and voting closed in production (event status `draft`) until Darren explicitly authorizes opening them. Approval to deploy is not approval to open.
 - Do not modify the existing website or the 500 Peso Challenge.
 - Never weaken security checks, guardian consent, voting protections or competition rules, and never remove tests to make them pass.
 - Keep Facebook voting disabled until Meta approves the app and it passes production testing.

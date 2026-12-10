@@ -7,16 +7,19 @@
 | Step | Status | Details |
 |---|---|---|
 | 1. Zone added to Cloudflare | Done (reported 2026-12-10) | `lightthemic.com` |
-| 2. GoDaddy nameservers changed to Cloudflare | Done (reported 2026-12-10) | **Waiting for Cloudflare to show the zone as Active.** Then check the main site, `/CDO/` and the ₱500 Challenge |
+| 2. GoDaddy nameservers changed to Cloudflare | Done. **Zone Active** (confirmed in the dashboard) | `rodney.ns.cloudflare.com` and `tiffany.ns.cloudflare.com`, confirmed through Cloudflare and Google public DNS. `-SiteCheck`: all seven checks passed, including the ₱500 Challenge |
 | 3. R2 enabled | Done (reported 2026-12-10) | Bucket `ltm-media` is created by Phase 1 |
 | 4. Zero Trust Access application | Done (reported 2026-12-10) | Name: **Light The Mic Admin**. Protected URL: `https://vote.lightthemic.com/admin`. Policy: **Light The Mic Administrators** |
 | 4a. Access team domain | Done (2026-12-10) | `rough-cake-5de6.cloudflareaccess.com`, saved in `wrangler.toml` |
 | 4b. Access AUD tag | Done (2026-12-10) | 64 hex characters, saved in `wrangler.toml` |
-| 5. Turnstile widget | Not started | Hostname `vote.lightthemic.com`, Managed mode |
+| 5. Turnstile widget | Done (reported 2026-12-11) | The site key (public) is entered at the Phase 1 prompt. The secret key is entered only at the hidden Phase 2 prompt |
+| Off-site backup | Done (2026-12-10) | Branch `platform-dev` pushed. Local and remote at `e08bfe3`. `main` unchanged at `fae5af7` |
 | 6. `npx wrangler login` | Done (reported 2026-12-10) | |
 | Setup script fix | Done (2026-12-10) | First run failed with a ParserError. A `→` character read as Windows-1252 turned into a quote mark. The script is now plain ASCII. `npm run setup:production -- -SiteCheck` checks the existing site read-only |
-| 7. Phase 1 (prepare, no deploy) | Not started | Can run once 4a, 4b and 5 are ready. Doesn't need the zone to be Active |
-| 8. Phase 2 (secrets + deploy) | **Blocked: needs zone Active + deployment approval** | |
+| Draft fix | Done (2026-12-10). 45 tests passed, 0 failed; type check passed; parser 0 errors (run by Darren) | The event is now created as `draft` in one step, and Phases 1 and 2 stop if it isn't `draft` |
+| Hidden output fix | Code done (2026-12-10), after the checks above. **Repeat the parser check** | Wrangler's questions were hidden and some failures could be reported as success. Every Wrangler step now shows its output and stops on failure |
+| 7. Phase 1 (prepare, no deploy) | **Next,** once the parser check is repeated | Creates D1 and R2, fills in `database_id`, applies migrations, seeds a draft event, adds the super admin |
+| 8. Phase 2 (secrets + deploy) | **Blocked: needs Phase 1 review + deployment approval** | |
 | 9. Phase 3 (verify) | Blocked by 8 | |
 | 10. Meta URLs | Blocked by 9 | |
 
@@ -113,7 +116,7 @@ Then the CDO 2027 event and its prizes are seeded **as draft**, plus one super a
 - Checks Node, the Cloudflare login, `npm test` and `npm run typecheck`, and stops on any failure.
 - Creates or reuses the D1 database and R2 bucket, and writes the database id into `wrangler.toml`.
 - Validates and saves the Access, Turnstile and Facebook App ID settings.
-- Applies the migrations, seeds the event as **draft** and adds the super admin. It never re-opens an event.
+- Applies the migrations, seeds the event as **draft** and adds the super admin. It never opens an event, and both Phase 1 and Phase 2 stop if the event is not `draft`. (After opening is authorized, code updates therefore use `npm run deploy:production`, which has no draft check.)
 - Generates the hashing and status-link secrets. Each secret is uploaded through a temporary file outside the project, which is overwritten and deleted immediately.
 - Deploys: vendor files, tests, type check, then `wrangler deploy --env production`. Production only: `workers_dev = false`, and the development Worker now has a different name, so an accidental plain `wrangler deploy` can't replace the live site.
 - Live checks:
@@ -128,7 +131,7 @@ Then the CDO 2027 event and its prizes are seeded **as draft**, plus one super a
 | Step | Needs |
 |---|---|
 | Email (Resend) | Account. Domain verification records added in Cloudflare DNS. `RESEND_API_KEY`. Free tier is 100 emails/day; see the README about the voting period |
-| Open registration | Admin, then Settings, then Status: `active`. First run a full test registration in production, then set it back to draft and delete it |
+| Open registration | **Darren's explicit authorization, separate from deployment approval.** Then Admin, then Settings, then Status: `active`. First run a full test registration in production, then set it back to draft and delete it |
 | Facebook voting | Meta approval. `FACEBOOK_APP_ID` and secret set. Production test on Android and iPhone inside the Facebook and Messenger apps. Then Admin, then Settings, then enable Facebook voting |
 | Publish site changes | `CDO/artists/`, the date fixes in `index.html` and `CDO/index.html`, and `_config.yml`. These are still uncommitted and need a git push |
 | Voting-period capacity | Free Workers allow 100,000 requests/day. If promotion is very successful, Workers Paid ($5/month) may be needed for Jan 11–22. That decision needs approval |

@@ -18,7 +18,7 @@ The platform runs on **Cloudflare Workers + D1 + R2** at `vote.lightthemic.com`.
 
 | When | What happens automatically |
 |---|---|
-| Now (event status `active`) | Registration open |
+| When an admin sets the event to `active` (needs authorization; it is created as `draft`) | Registration opens |
 | Mon Jan 11, 12:00 noon | Registration and video links close |
 | Mon Jan 11, 4:00 PM | Artist corrections close |
 | Mon Jan 11, 6:00 PM | Voting opens; no new contestants after this |

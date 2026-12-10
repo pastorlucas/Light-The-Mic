@@ -122,7 +122,8 @@ export type RequestOpts = RequestInit & {
   base?: string;
 };
 
-export function setup(envOverrides: Partial<Env> = {}): Harness {
+/** devSeed: false leaves the database as production setup creates it (event in draft, no dev admins). */
+export function setup(envOverrides: Partial<Env> = {}, { devSeed = true } = {}): Harness {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON;');
   // Apply every migration in order, as `wrangler d1 migrations apply` does.
@@ -130,7 +131,7 @@ export function setup(envOverrides: Partial<Env> = {}): Harness {
     sqlite.exec(readFileSync(join(ROOT, 'migrations', file), 'utf8'));
   }
   sqlite.exec(readFileSync(join(ROOT, 'scripts', 'seed-cdo-2027.sql'), 'utf8'));
-  sqlite.exec(readFileSync(join(ROOT, 'scripts', 'seed-dev-admins.sql'), 'utf8'));
+  if (devSeed) sqlite.exec(readFileSync(join(ROOT, 'scripts', 'seed-dev-admins.sql'), 'utf8'));
   const r2 = makeR2();
   const env: Env = {
     DB: makeD1(sqlite),
