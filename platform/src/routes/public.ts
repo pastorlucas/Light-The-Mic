@@ -385,6 +385,7 @@ export function privacyPage(): Response {
 <p>To run the competition, communicate with participants (mainly through Facebook Messenger), verify parental consent, prevent fraud and announce results. Ministry announcements are sent only to people who opt in separately.</p>
 <h2>Who can see it</h2>
 <p>Only authorised Light The Mic ministry administrators for the specific event. We do not sell personal information.</p>
+<p>We use Resend, an email delivery service, to send emails such as voting codes and application updates. Resend receives the recipient's email address and the content of the message, only so it can deliver the email for us, and may process them outside the Philippines.</p>
 <h2>Retention</h2>
 <p>Competition records are kept for up to 12 months after the event, then deleted or anonymised, except where needed for prize or legal records.</p>
 <h2>Your rights</h2>

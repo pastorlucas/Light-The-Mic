@@ -24,8 +24,8 @@
 | 9. Phase 3 (verify) | **Done** (2026-12-10) | All live checks passed. Access one-time PIN sign-in and the admin dashboard work |
 | 10. Meta URLs | **Partly done** | Privacy Policy URL and category saved. The data deletion URL waits for step 12, then use `https://vote.lightthemic.com/data-deletion` |
 | 11. Facebook page and Messenger links | **Done** (2026-12-10) | `https://www.facebook.com/lightthemic/` and `https://m.me/lightthemic`, saved in Admin, then Settings |
-| 12. Email and Facebook fixes, and the `/data-deletion` page | Fixes tested and backed up (commit `44f3105`, 46 tests passed). Page written, **not yet tested. Nothing in this step is deployed** | `PROJECT_HANDOFF.md`, section 5, item 0. Needs 47 passing tests, the type check, the parser check and deployment approval |
-| 13. Outgoing email (Resend) | Not started | Verify the domain, test the key, then add it during the step 12 deployment |
+| 12. Email and Facebook fixes, and the `/data-deletion` page | Fixes and page tested and backed up (commit `dbd537e`, 47 tests passed). Resend disclosure added to the privacy notice afterwards. **Nothing in this step is deployed** | `PROJECT_HANDOFF.md`, section 5, item 0. Needs the tests and type check repeated, then deployment approval |
+| 13. Outgoing email (Resend) | Not started | After the step 12 deployment: verify the domain, test the key, then add it as a Cloudflare secret |
 
 ## Initial state after deployment
 

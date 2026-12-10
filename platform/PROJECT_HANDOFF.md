@@ -2,7 +2,7 @@
 
 Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEPLOYMENT.md` holds the full production checklist and its progress table.
 
-**`vote.lightthemic.com` is live (deployed 2026-12-10). The event is in draft: registration and voting are closed, and Facebook voting is off.** Opening any of them needs Darren's explicit approval. Next: test and back up the data deletion page, deploy it with the email and privacy fixes once approved (section 5, item 0), then save its URL in Meta and set up Resend. The live website and the 500 Peso Challenge have not been changed.
+**`vote.lightthemic.com` is live (deployed 2026-12-10). The event is in draft: registration and voting are closed, and Facebook voting is off.** Opening any of them needs Darren's explicit approval. Next: test and back up the Resend disclosure, deploy the data deletion page with the email and privacy fixes once approved (section 5, item 0), then save its URL in Meta and set up Resend. The live website and the 500 Peso Challenge have not been changed.
 
 ---
 
@@ -128,9 +128,9 @@ The AUD tag and team domain identify the admin sign-in application. They are not
 ## 5. Outstanding issues
 
 0. **Email, Facebook and data deletion changes: written 2026-12-10, NOT yet deployed.** Deploy them before or together with `RESEND_API_KEY`.
-   - **`/data-deletion` page (written after commit `44f3105`; tests not yet run on it):** public in every event status, linked from `/privacy`, and checked by `-Verify`. Expect **47** tests.
+   - **`/data-deletion` page:** public in every event status, linked from `/privacy`, and checked by `-Verify`. Parser check, all 47 tests and the type check passed (run by Darren). Backed up in commit `dbd537e`.
+   - **Resend disclosure:** the privacy notice now names Resend as the email delivery service (approved by Darren; written after `dbd537e`). Run the 47 tests and the type check again before deploying.
    - **There is no deletion tool in the admin area.** Withdrawing an application hides it but does not delete it, and the 12-month deletion promised in the privacy notice is not automatic. Until a tool exists, each request must be completed by hand in D1 and R2 within the promised 30 days. Build and test one before opening registration.
-   - The privacy notice does not yet name Resend as the email delivery provider. Consider adding that before email goes live.
    - Vote-code emails saved the voter's full address in the `notifications` table, against the privacy notice. Now only `*@domain` is saved. No voter was affected, because voting has never been open.
    - Without an email provider, voters were told a code was sent. In production they now get an error.
    - The Facebook sign-in callback did not check `facebook_voting_enabled`. It now does.

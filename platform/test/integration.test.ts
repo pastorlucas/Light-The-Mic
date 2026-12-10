@@ -669,6 +669,7 @@ test('production: privacy and data deletion pages are public without sign-in or 
   assert.ok(deletion.includes('Data deletion instructions') && deletion.includes('https://m.me/lightthemic') && deletion.includes('href="/privacy"'));
   const privacy = await (await p.request('/privacy', { base })).text();
   assert.ok(privacy.includes('href="/data-deletion"') && privacy.includes('id="facebook-data-deletion"'));
+  assert.ok(privacy.includes('We use Resend, an email delivery service'));
   const robots = await (await p.request('/robots.txt', { base })).text();
   assert.ok(!robots.includes('/data-deletion') && !robots.includes('/privacy'));
 });
