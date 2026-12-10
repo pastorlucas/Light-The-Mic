@@ -168,6 +168,8 @@ if ($Verify) {
   $p = Get-HttpStatus "$Base/privacy"
   Test-Check 'Privacy page is public' ($p.Status -eq 200) "status $($p.Status)"
   Test-Check 'Facebook data deletion section present' ($p.Body -match 'id="facebook-data-deletion"') 'anchor missing'
+  $dd = Get-HttpStatus "$Base/data-deletion"
+  Test-Check 'Data deletion page is public (no redirect)' ($dd.Status -eq 200 -and $dd.Body -match 'Data deletion instructions') "status $($dd.Status)"
   $g = Get-HttpStatus "$Base/cdo-2027"
   Test-Check 'Event gallery hidden while draft' ($g.Status -eq 404) "status $($g.Status)"
   $rp = Get-HttpStatus "$Base/cdo-2027/register"

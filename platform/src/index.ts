@@ -5,7 +5,7 @@ import { html, page } from './lib/html.ts';
 import { effectiveEnvironment, htmlResponse, isLocalHost, nowFor, redirect, text } from './lib/http.ts';
 import { adminRouter } from './routes/admin.ts';
 import { eventPublicJson, preferencesApi, registerApi, statusPage, statusUpdateApi } from './routes/participant.ts';
-import { artistPage, finalistsPage, galleryPage, notFoundPage, ogMedia, photoMedia, privacyPage, registerPage } from './routes/public.ts';
+import { artistPage, dataDeletionPage, finalistsPage, galleryPage, notFoundPage, ogMedia, photoMedia, privacyPage, registerPage } from './routes/public.ts';
 import { castVote, emailStart, emailVerify, facebookCallback, facebookStart, voterLogout, voterMe } from './routes/vote.ts';
 
 export async function handle(req: Request, rawEnv: Env, ctx: ExecCtx): Promise<Response> {
@@ -56,6 +56,7 @@ export async function handle(req: Request, rawEnv: Env, ctx: ExecCtx): Promise<R
   if (s0 === 'media' && s1 === 'photo' && s2) return photoMedia(app, s2);
   if (s0 === 'og' && s1 && s2) return ogMedia(app, s1, s2);
   if (s0 === 'privacy') return privacyPage();
+  if (s0 === 'data-deletion') return dataDeletionPage();
   if (!s0) return redirect(`/${env.DEFAULT_EVENT_ID}`, 302);
 
   // /:eventId, /:eventId/register, /:eventId/finalists, /:eventId/:artistSlug

@@ -22,9 +22,9 @@
 | Secret overwrite guard | Done (2026-12-10) | Phase 2 stops rather than regenerating `HASH_SALT` and `STATUS_SECRET` if the secret list can't be read and registrations or voters exist |
 | 8. Phase 2 (secrets + deploy) | **Done** (approved and run by Darren, 2026-12-10) | `vote.lightthemic.com` is live, event in draft |
 | 9. Phase 3 (verify) | **Done** (2026-12-10) | All live checks passed. Access one-time PIN sign-in and the admin dashboard work |
-| 10. Meta URLs | **Ready to save** | Values in `PROJECT_HANDOFF.md`, section 4 |
-| 11. Facebook page and Messenger links | **Next** | Admin, then Settings. No deployment needed |
-| 12. Email and Facebook fixes | Code written (2026-12-10). **Not deployed** | `PROJECT_HANDOFF.md`, section 5, item 0. Needs 46 passing tests, the type check and deployment approval |
+| 10. Meta URLs | **Partly done** | Privacy Policy URL and category saved. The data deletion URL waits for step 12, then use `https://vote.lightthemic.com/data-deletion` |
+| 11. Facebook page and Messenger links | **Done** (2026-12-10) | `https://www.facebook.com/lightthemic/` and `https://m.me/lightthemic`, saved in Admin, then Settings |
+| 12. Email and Facebook fixes, and the `/data-deletion` page | Fixes tested and backed up (commit `44f3105`, 46 tests passed). Page written, **not yet tested. Nothing in this step is deployed** | `PROJECT_HANDOFF.md`, section 5, item 0. Needs 47 passing tests, the type check, the parser check and deployment approval |
 | 13. Outgoing email (Resend) | Not started | Verify the domain, test the key, then add it during the step 12 deployment |
 
 ## Initial state after deployment
@@ -32,6 +32,7 @@
 | Path | Who can see it |
 |---|---|
 | `/privacy` (with `#facebook-data-deletion`) | Public |
+| `/data-deletion` | Public (after step 12 is deployed) |
 | `/health` | Public |
 | `/cdo-2027`, `/cdo-2027/register`, artist pages, `/api/events/cdo-2027/*` | Hidden (404) while the event is **draft** |
 | Registration API and voting API | Refuse all submissions (draft; Turnstile also fails closed until configured) |
@@ -111,7 +112,7 @@ Then the CDO 2027 event and its prizes are seeded **as draft**, plus one super a
    - Deploying creates the `vote` DNS record and certificate automatically.
 9. **Run Phase 3** (live checks; read-only): `npm run setup:production -- -Verify`
 10. **Meta settings:**
-    - Data Deletion Instructions URL: `https://vote.lightthemic.com/privacy#facebook-data-deletion`
+    - Data Deletion Instructions URL: `https://vote.lightthemic.com/data-deletion`
     - Privacy Policy URL: `https://vote.lightthemic.com/privacy`
     - Then save. Meta checks that the URL is reachable, so it works only after step 9.
 

@@ -654,6 +654,25 @@ test('production: the seeded event is draft, so registration and voting are clos
   assert.equal((await p.request('/privacy')).status, 200);
 });
 
+test('production: privacy and data deletion pages are public without sign-in or redirects, even in draft', async () => {
+  const p = setup({ ENVIRONMENT: 'production' }, { devSeed: false });
+  const base = 'https://vote.lightthemic.com';
+  const headers = { 'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)' };
+  for (const path of ['/privacy', '/data-deletion', '/data-deletion/']) {
+    const res = await p.request(path, { base, headers });
+    assert.equal(res.status, 200, path);
+    assert.equal(res.headers.get('Location'), null, path);
+    assert.ok((res.headers.get('Content-Type') || '').startsWith('text/html'), path);
+    assert.ok(!(await res.text()).includes('noindex'), path);
+  }
+  const deletion = await (await p.request('/data-deletion', { base })).text();
+  assert.ok(deletion.includes('Data deletion instructions') && deletion.includes('https://m.me/lightthemic') && deletion.includes('href="/privacy"'));
+  const privacy = await (await p.request('/privacy', { base })).text();
+  assert.ok(privacy.includes('href="/data-deletion"') && privacy.includes('id="facebook-data-deletion"'));
+  const robots = await (await p.request('/robots.txt', { base })).text();
+  assert.ok(!robots.includes('/data-deletion') && !robots.includes('/privacy'));
+});
+
 test('admin: exports and audit log', async () => {
   const csv = await (await h.request('/admin/e/cdo-2027/export/artists.csv', { admin: CDO_ADMIN })).text();
   assert.ok(csv.includes('LTM-CDO-0001') && csv.includes('reg_number'));

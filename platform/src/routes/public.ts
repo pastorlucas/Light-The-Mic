@@ -388,7 +388,7 @@ export function privacyPage(): Response {
 <h2>Retention</h2>
 <p>Competition records are kept for up to 12 months after the event, then deleted or anonymised, except where needed for prize or legal records.</p>
 <h2>Your rights</h2>
-<p>You may ask to access, correct or delete your information, or withdraw from the competition, by messaging the Light The Mic Facebook page.</p>
+<p>You may ask to access, correct or delete your information, or withdraw from the competition, by messaging the Light The Mic Facebook page. To have your data deleted, follow our <a href="/data-deletion">data deletion instructions</a>.</p>
 <h2 id="facebook-data-deletion">Facebook Login: user data deletion instructions</h2>
 <p>If you verify your vote with Facebook Login, we ask Facebook only for your basic public profile permission, and we read only your app-specific Facebook ID. We do <strong>not</strong> receive or store your name, email address, profile photo, friends or posts.</p>
 <p>What we keep:</p>
@@ -405,6 +405,47 @@ export function privacyPage(): Response {
 </ol>
 <p>On your own device, you can remove the sign-in session immediately by clearing this website's cookies in your browser settings.</p>
 <p>Deleting your data does not change vote totals or results that were already counted or announced. In any case, all voter records are deleted or anonymised no later than 12 months after the event.</p>
+</main>`,
+    ),
+  );
+}
+
+// ---------- Data deletion instructions (the address registered with Meta) ----------
+
+/** Public in every event status. Deletion requests are handled by hand, so promise only what the team can do. */
+export function dataDeletionPage(): Response {
+  return htmlResponse(
+    page(
+      { title: 'Data deletion instructions | Light The Mic', description: 'How to ask Light The Mic to delete your personal information, including Facebook Login data.' },
+      html`<main class="wrap section narrow prose">
+<h1>Data deletion instructions</h1>
+<p>You can ask Light The Mic to delete the personal information we hold about you, including any data connected to Facebook Login. It is free, and you do not need an account.</p>
+<h2>How to ask</h2>
+<ol>
+  <li>Send a message to the official Light The Mic page: <a href="https://m.me/lightthemic">m.me/lightthemic</a> or <a href="https://www.facebook.com/lightthemic/">facebook.com/lightthemic</a>.</li>
+  <li>Write “Please delete my data” and say whether you are an artist, a parent or guardian, or a voter.</li>
+  <li>We will reply there, confirm that the request is yours, and complete it within 30 days. We will message you when it is done.</li>
+</ol>
+<p>Please do not post personal details publicly on the page. Never send us a password or a sign-in code.</p>
+<h2 id="facebook">If you used Facebook Login to vote</h2>
+<p>We receive only your app-specific Facebook ID and store it as a scrambled (one-way hashed) code. We do <strong>not</strong> receive or store your name, email address, profile photo, friends or posts.</p>
+<ol>
+  <li>In Facebook, go to <em>Settings &amp; privacy → Settings → Apps and websites</em>, find <em>Light The Mic</em> and choose <em>Remove</em>. This stops any further sharing with us, but does not delete what we already hold.</li>
+  <li>Message us as described above and say “Please delete my Facebook Login voting data.”</li>
+</ol>
+<p>Because we do not keep your name, we may ask which artist you voted for, and when, to find your record.</p>
+<h2>If you voted with your email address</h2>
+<p>We store a scrambled code made from your email address, and the part after the @ sign. Tell us the address you voted with so we can find your record.</p>
+<h2>If you are an artist, or a parent or guardian</h2>
+<p>Include the registration number (for example, LTM-CDO-0001). We will delete the application, including contact details, dates of birth, group member and guardian details, biography, photo and video link. Parents and guardians may ask on behalf of a child under 18.</p>
+<p>Deleting your data also withdraws you from the competition. Withdrawing from your private status page removes you from the competition, but does not delete your data. To have it deleted, please message us.</p>
+<h2>What we may keep</h2>
+<ul>
+  <li>Vote totals and results that were already counted or announced.</li>
+  <li>Records we need for prizes or legal reasons, for only as long as they are needed.</li>
+</ul>
+<p>You can remove the voting sign-in from your own device at any time by clearing this website's cookies.</p>
+<p>For everything we collect and why, read our <a href="/privacy">privacy notice</a>.</p>
 </main>`,
     ),
   );
