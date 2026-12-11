@@ -96,7 +96,7 @@ To test on a phone over your Wi-Fi, run `npx wrangler dev --ip 0.0.0.0` and open
 | D1 database id, R2 bucket | Production data | `wrangler.toml` `[env.production]` |
 | Cloudflare Access app + team domain/AUD | Admin login | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` |
 | Turnstile site key + secret | Bot protection | `TURNSTILE_SITE_KEY` var, `TURNSTILE_SECRET` secret |
-| Resend API key + verified `lightthemic.com` sending domain | Emails and vote codes | `RESEND_API_KEY` secret |
+| Resend API key + verified `mail.lightthemic.com` sending domain | Emails and vote codes | `RESEND_API_KEY` secret |
 | Random secrets | Hashing, status links | `HASH_SALT`, `STATUS_SECRET` secrets (`openssl rand -hex 32`) |
 | Meta app (optional, later) | "Verify with Facebook" voting | `FACEBOOK_APP_ID` var, `FACEBOOK_APP_SECRET` secret; enable in Settings |
 | Facebook page URL and Messenger link | Follow and Messenger buttons | Admin → Settings (no deploy needed) |

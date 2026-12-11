@@ -29,7 +29,7 @@ ENVIRONMENT = "development"
 PUBLIC_BASE_URL = "http://localhost:8787"
 SITE_URL = "https://lightthemic.com"
 DEFAULT_EVENT_ID = "cdo-2027"
-EMAIL_FROM = "Light The Mic <noreply@lightthemic.com>"
+EMAIL_FROM = "Light The Mic <noreply@mail.lightthemic.com>"
 DEV_ADMIN_EMAIL = "admin@example.org"
 # Secrets for local dev live in .dev.vars (copy .dev.vars.example).
 
@@ -50,7 +50,7 @@ ENVIRONMENT = "production"
 PUBLIC_BASE_URL = "https://vote.lightthemic.com"
 SITE_URL = "https://lightthemic.com"
 DEFAULT_EVENT_ID = "cdo-2027"
-EMAIL_FROM = "Light The Mic <noreply@lightthemic.com>"
+EMAIL_FROM = "Light The Mic <noreply@mail.lightthemic.com>"   # must use the domain verified in Resend
 ACCESS_TEAM_DOMAIN = "rough-cake-5de6.cloudflareaccess.com"
 ACCESS_AUD = "77acffcd65c53e2d477812fd99b08e9d4114e377212a2a1838d9acfd1f989326"
 TURNSTILE_SITE_KEY = "0x4AAAAAAGpotMcynrtCe85S"

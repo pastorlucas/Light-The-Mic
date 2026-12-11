@@ -1,0 +1,8 @@
+# Temporary test Worker for artists.lightthemic.com. NOT the competition platform (that is ../wrangler.toml).
+# Deploying it creates a DNS record and certificate for "artists". Needs Darren's explicit approval.
+name = "ltm-share-test"
+main = "worker.js"
+compatibility_date = "2025-11-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "artists.lightthemic.com", custom_domain = true }]

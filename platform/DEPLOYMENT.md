@@ -22,17 +22,27 @@
 | Secret overwrite guard | Done (2026-12-10) | Phase 2 stops rather than regenerating `HASH_SALT` and `STATUS_SECRET` if the secret list can't be read and registrations or voters exist |
 | 8. Phase 2 (secrets + deploy) | **Done** (approved and run by Darren, 2026-12-10) | `vote.lightthemic.com` is live, event in draft |
 | 9. Phase 3 (verify) | **Done** (2026-12-10) | All live checks passed. Access one-time PIN sign-in and the admin dashboard work |
-| 10. Meta URLs | **Partly done** | Privacy Policy URL and category saved. The data deletion URL waits for step 12, then use `https://vote.lightthemic.com/data-deletion` |
+| 10. Meta URLs | **Partly done** | Privacy Policy URL and category saved. Meta refuses `https://vote.lightthemic.com/data-deletion` while its crawler gets 403 (step 12) |
 | 11. Facebook page and Messenger links | **Done** (2026-12-10) | `https://www.facebook.com/lightthemic/` and `https://m.me/lightthemic`, saved in Admin, then Settings |
-| 12. Email and Facebook fixes, and the `/data-deletion` page | Fixes and page tested and backed up (commit `dbd537e`, 47 tests passed). Resend disclosure added to the privacy notice afterwards. **Nothing in this step is deployed** | `PROJECT_HANDOFF.md`, section 5, item 0. Needs the tests and type check repeated, then deployment approval |
-| 13. Outgoing email (Resend) | Not started | After the step 12 deployment: verify the domain, test the key, then add it as a Cloudflare secret |
+| 12. Email and Facebook fixes, and the `/data-deletion` page | **Deployed** from commit `b0f6c2d` (approved and run by Darren). 47 tests and all live checks passed | Meta's crawler gets 403 from `/data-deletion`: see `PROJECT_HANDOFF.md`, section 5, item 0 |
+| 13. Outgoing email (Resend) | **In progress** (2026-12-10) | `mail.lightthemic.com` verified, key tested and stored. Next: deploy the matching sender `noreply@mail.lightthemic.com` (approved), then test registration, emails and email voting with a separate temporary event, so `cdo-2027` stays in draft |
+| 14. Sharing address test | Written (2026-12-10). **Not run, not deployed. Needs approval** | See "Sharing address test" below |
+
+### Sharing address test
+
+Meta's preview system refuses `vote.lightthemic.com` (`PROJECT_HANDOFF.md`, section 5, item 0). `share-test/` is a separate, temporary Worker that checks whether it accepts `artists.lightthemic.com`. It has no database, secrets or personal data, and does not touch the platform. Run from `platform/`:
+
+1. Check locally (no deployment): `npx wrangler dev --config share-test/wrangler.toml --port 8790`, then open `http://localhost:8790/test/sample-artist` and `http://localhost:8790/test/sample-artist.png`.
+2. **Only with Darren's approval** (creates a DNS record): `npx wrangler deploy --config share-test/wrangler.toml`
+3. Check `https://artists.lightthemic.com/test/sample-artist` in Meta's Sharing Debugger.
+4. Remove it afterwards: `npx wrangler delete --config share-test/wrangler.toml`. Confirm that it names `ltm-share-test`, never `ltm-platform`.
 
 ## Initial state after deployment
 
 | Path | Who can see it |
 |---|---|
 | `/privacy` (with `#facebook-data-deletion`) | Public |
-| `/data-deletion` | Public (after step 12 is deployed) |
+| `/data-deletion` | Public |
 | `/health` | Public |
 | `/cdo-2027`, `/cdo-2027/register`, artist pages, `/api/events/cdo-2027/*` | Hidden (404) while the event is **draft** |
 | Registration API and voting API | Refuse all submissions (draft; Turnstile also fails closed until configured) |
