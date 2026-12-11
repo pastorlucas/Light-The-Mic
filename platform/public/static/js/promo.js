@@ -263,13 +263,13 @@
     var cx = opts.center ? w / 2 : 60;
     var al = opts.center ? 'center' : 'left';
     var maxW = w - 120;
-    textAt(ctx, 'CALLING ALL', cx, opts.y[0], { size: opts.s[0], align: al });
-    textAt(ctx, 'CHRISTIAN ARTISTS!', cx, opts.y[1], { size: opts.s[1], fit: maxW, color: GOLD, align: al });
+    textAt(ctx, D.intro.toUpperCase(), cx, opts.y[0], { size: opts.s[0], fit: maxW, align: al });
+    textAt(ctx, D.headline.toUpperCase(), cx, opts.y[1], { size: opts.s[1], fit: maxW, color: GOLD, align: al });
     textAt(ctx, 'WIN', cx, opts.y[2], { size: opts.s[2], align: al });
     textAt(ctx, D.grandPrize, cx, opts.y[3], { size: opts.s[3], fit: maxW, color: GOLD, align: al });
     textAt(ctx, 'GRAND PRIZE!', cx, opts.y[4], { size: opts.s[4], align: al });
     textAt(ctx, D.totalPrizes + ' IN TOTAL CASH PRIZES!', cx, opts.y[5], { size: opts.s[5], fit: maxW, align: al });
-    textAt(ctx, 'Your Talent. His Glory.', cx, opts.y[6], { size: opts.s[6], family: BODY, weight: 700, color: GOLD, align: al });
+    textAt(ctx, D.tagline, cx, opts.y[6], { size: opts.s[6], family: BODY, weight: 700, color: GOLD, align: al });
   }
 
   function recruitPost() {
@@ -306,11 +306,11 @@
     var c = canvas(w, h), ctx = c.getContext('2d');
     background(ctx, w, h);
     wordmark(ctx, 60, 70, 30);
-    textAt(ctx, 'CALLING ALL CHRISTIAN ARTISTS!', 60, 160, { size: 64, fit: 760, color: GOLD });
+    textAt(ctx, (D.intro + ' ' + D.headline).trim().toUpperCase(), 60, 160, { size: 64, fit: 760, color: GOLD });
     textAt(ctx, 'WIN', 60, 250, { size: 60 });
     textAt(ctx, D.grandPrize, 60, 400, { size: 170, fit: 760, color: GOLD });
     textAt(ctx, 'GRAND PRIZE · ' + D.totalPrizes + ' TOTAL', 60, 470, { size: 50, fit: 760 });
-    textAt(ctx, 'Your Talent. His Glory.', 60, 530, { size: 32, family: BODY, weight: 700, color: GOLD });
+    textAt(ctx, D.tagline, 60, 530, { size: 32, family: BODY, weight: 700, color: GOLD });
     textAt(ctx, D.registerLine + ' · ' + D.dateLine, 60, 585, { size: 22, family: BODY, fit: 760 });
     var box = drawQR(ctx, D.recruitmentUrl, 880, 150, 270);
     textAt(ctx, 'SCAN TO REGISTER', 1015, 460, { size: 30, color: GOLD, align: 'center' });
@@ -332,11 +332,11 @@
     ctx.fillRect(60, 965, w - 120, 250);
     textAt(ctx, 'HOW TO JOIN', 90, 1015, { size: 40, color: GOLD });
     var lines = [
-      'Christian artists aged ' + (D.ages || '16–35') + ': solo artists and groups welcome',
+      'Christian artists aged ' + D.ages + ': solo artists and groups welcome',
       'Register online and submit a public YouTube or Facebook performance video link',
       D.registerLine,
       D.votingLine + ': one verified vote per person per day',
-      (D.finalistsLine || 'Five finalists perform live') + ' on ' + D.dateLine,
+      D.finalistsLine + ' on ' + D.dateLine,
     ];
     var y = 1058;
     lines.forEach(function (l) { y = wrap(ctx, '•  ' + l, 90, y, w - 180, 30, '22px ' + BODY, WHITE); });
@@ -344,7 +344,7 @@
     textAt(ctx, 'SCAN TO REGISTER', 320, 1300, { size: 40, color: GOLD });
     textAt(ctx, shortUrl(D.recruitmentUrl), 320, 1340, { size: 24, family: BODY, fit: 700 });
     wrap(ctx, D.venue + ', ' + D.city, 320, 1390, 700, 30, '700 22px ' + BODY, WHITE);
-    wrap(ctx, 'Your Talent. His Glory.', 320, 1450, 700, 30, '22px ' + BODY, MUTED);
+    wrap(ctx, D.tagline, 320, 1450, 700, 30, '22px ' + BODY, MUTED);
     return { canvas: c, ctx: ctx, qr: [box], scale: scale };
   }
 

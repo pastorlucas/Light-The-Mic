@@ -1,18 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG, validateConfig, withDefaults } from '../src/lib/config.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DEFAULT_CONFIG, newEventConfig, parseConfig, validateConfig, withDefaults } from '../src/lib/config.ts';
 import { aggregateJudgePicks, determinePublicFinalists, rankTallies, validateSelection } from '../src/lib/finalists.ts';
-import { esc, html } from '../src/lib/html.ts';
+import { esc, html, money, simpleText } from '../src/lib/html.ts';
 import { personNameKey, registrationKeys, stageNameKey } from '../src/lib/db.ts';
 import type { Env } from '../src/types.ts';
 import { formatRegNumber, slugify, uniqueSlugFrom } from '../src/lib/ids.ts';
 import { parseVideoUrl } from '../src/lib/links.ts';
 import { introMessage, renderMessage, type MessageContext } from '../src/lib/messages.ts';
 import { ageOn, inputFromFields, normalizeMobile, validateRegistration } from '../src/lib/registration.ts';
-import { canApprove, canArtistCorrect, formatLocal, fromLocalInput, localDay, nextLocalMidnight, phaseAt, toLocalInput } from '../src/lib/time.ts';
+import { canApprove, canArtistCorrect, formatLocal, fromLocalInput, isTimeZone, localDay, localHour, nextLocalMidnight, offsetLabel, phaseAt, toLocalInput } from '../src/lib/time.ts';
 import { normalizeEmail } from '../src/routes/vote.ts';
 
-const C = withDefaults({});
+// The real CDO 2027 settings, read from the file that created the event. The platform's defaults hold no city's details.
+const SEED = readFileSync(join(import.meta.dirname, '..', 'scripts', 'seed-cdo-2027.sql'), 'utf8');
+const C = parseConfig(/'(\{.*\})'/.exec(SEED)![1]);
 const at = (s: string) => Date.parse(s);
 
 test('schedule: CDO 2027 phases switch at the exact configured Philippine times', () => {
@@ -27,7 +31,7 @@ test('schedule: CDO 2027 phases switch at the exact configured Philippine times'
   assert.equal(phaseAt('active', C, at('2027-01-22T09:59:59Z')), 'voting');
   assert.equal(phaseAt('active', C, at('2027-01-22T10:00:00Z')), 'closed');
   assert.equal(phaseAt('draft', C, at('2026-12-20T00:00:00Z')), 'draft');
-  const upcoming = withDefaults({ registration_opens: '2026-12-15T00:00:00Z' });
+  const upcoming = withDefaults({ ...C, registration_opens: '2026-12-15T00:00:00Z' });
   assert.equal(phaseAt('active', upcoming, at('2026-12-14T00:00:00Z')), 'upcoming');
 });
 
@@ -36,7 +40,7 @@ test('schedule: corrections close Jan 11 4 PM; nobody joins after voting begins'
   assert.equal(canArtistCorrect('active', C, at('2027-01-11T08:00:00Z')), false);
   assert.equal(canApprove(C, at('2027-01-11T09:59:00Z')), true);
   assert.equal(canApprove(C, at('2027-01-11T10:00:00Z')), false);
-  assert.equal(canApprove(withDefaults({ late_approval_joins_voting: true }), at('2027-01-15T00:00:00Z')), true);
+  assert.equal(canApprove(withDefaults({ ...C, late_approval_joins_voting: true }), at('2027-01-15T00:00:00Z')), true);
 });
 
 test('time: Manila calendar day, midnight reset and formatting', () => {
@@ -49,7 +53,64 @@ test('time: Manila calendar day, midnight reset and formatting', () => {
   assert.equal(fromLocalInput('2027-01-22T18:00', 480), '2027-01-22T10:00:00.000Z');
 });
 
-test('config: defaults match the confirmed CDO 2027 rules and validate', () => {
+test('time: the Manila time zone name gives exactly the same results as the fixed UTC+8 offset', () => {
+  for (const t of ['2027-01-11T04:00:00.000Z', '2027-01-11T15:59:59.000Z', '2027-01-11T16:00:00.000Z', '2027-07-01T00:00:00.000Z', '2027-12-31T16:00:00.000Z']) {
+    assert.equal(formatLocal(t, 'Asia/Manila', 'PHT'), formatLocal(t, 480, 'PHT'));
+    assert.equal(localDay(at(t), 'Asia/Manila'), localDay(at(t), 480));
+    assert.equal(nextLocalMidnight(at(t), 'Asia/Manila'), nextLocalMidnight(at(t), 480));
+    assert.equal(toLocalInput(t, 'Asia/Manila'), toLocalInput(t, 480));
+    assert.equal(fromLocalInput(toLocalInput(t, 'Asia/Manila'), 'Asia/Manila'), fromLocalInput(toLocalInput(t, 480), 480));
+  }
+});
+
+test('time: zones with daylight saving time, half-hour offsets and a date ahead of UTC', () => {
+  const NY = 'America/New_York';
+  // New York is UTC-4 until Nov 5, 2028 at 2 AM, then UTC-5.
+  assert.equal(formatLocal('2028-10-28T16:00:00.000Z', NY, 'Eastern Time'), 'Saturday, October 28, 2028, 12 noon Eastern Time');
+  assert.equal(formatLocal('2028-11-10T23:00:00.000Z', NY, 'Eastern Time'), 'Friday, November 10, 2028, 6:00 PM Eastern Time');
+  assert.equal(fromLocalInput('2028-10-28T12:00', NY), '2028-10-28T16:00:00.000Z');
+  assert.equal(fromLocalInput('2028-11-10T18:00', NY), '2028-11-10T23:00:00.000Z');
+  assert.equal(toLocalInput('2028-11-10T23:00:00.000Z', NY), '2028-11-10T18:00');
+  // The clock-change day is 25 hours long, and the spring one 23 hours.
+  const midnight = (s: string) => new Date(nextLocalMidnight(at(s), NY)).toISOString();
+  assert.equal(midnight('2028-11-04T12:00:00Z'), '2028-11-05T04:00:00.000Z');
+  assert.equal(midnight('2028-11-05T12:00:00Z'), '2028-11-06T05:00:00.000Z');
+  assert.equal(midnight('2028-03-11T12:00:00Z'), '2028-03-12T05:00:00.000Z');
+  assert.equal(midnight('2028-03-12T12:00:00Z'), '2028-03-13T04:00:00.000Z');
+  assert.equal(localDay(at('2028-11-06T04:30:00Z'), NY), '2028-11-05');
+  // Every local hour around both changes survives a round trip through the settings form (except the hour that does not exist).
+  for (const t of ['2028-03-12T01:30', '2028-03-12T03:30', '2028-11-05T00:30', '2028-11-05T02:30']) assert.equal(toLocalInput(fromLocalInput(t, NY), NY), t);
+  assert.equal(fromLocalInput('2028-08-26T17:00', 'Africa/Nairobi'), '2028-08-26T14:00:00.000Z');
+  assert.equal(fromLocalInput('2028-08-26T17:00', 'Asia/Kolkata'), '2028-08-26T11:30:00.000Z');
+  assert.equal(localDay(at('2028-01-01T11:30:00Z'), 'Pacific/Auckland'), '2028-01-02');
+  assert.equal(localHour(at('2028-08-26T05:00:00Z'), 'Africa/Nairobi'), 8);
+  assert.deepEqual(['Asia/Manila', 'Asia/Kolkata', NY].map((z) => offsetLabel(at('2028-08-26T00:00:00Z'), z)), ['UTC+8', 'UTC+5:30', 'UTC-4']);
+  assert.ok(isTimeZone(NY) && isTimeZone('UTC') && isTimeZone('America/Argentina/Buenos_Aires'));
+  for (const bad of ['', 'PHT', 'Asia/Nowhere', '+08:00', 'Asia/Manila; DROP']) assert.equal(isTimeZone(bad), false, bad);
+});
+
+test('money: each currency is shown unambiguously', () => {
+  assert.equal(money(25000, 'PHP'), '₱25,000');
+  assert.equal(money(5000, 'USD'), 'US$5,000');
+  assert.equal(money(100000, 'KES'), 'KES 100,000');
+});
+
+test('config: the defaults contain no dates, prizes, ages, rules or place of any event', () => {
+  for (const c of [withDefaults({}), newEventConfig(null), newEventConfig(C)]) {
+    for (const k of ['registration_closes', 'correction_closes', 'voting_opens', 'voting_closes', 'timezone_label', 'age_reference_date', 'rules', 'eligibility_note', 'currency', 'recruitment_url'] as const) assert.equal(c[k], '', k);
+    for (const k of ['min_age', 'max_age', 'group_max_members', 'video_max_minutes', 'public_finalists', 'judge_finalists'] as const) assert.equal(c[k], 0, k);
+    assert.equal(c.registration_opens, null);
+    assert.doesNotMatch(JSON.stringify(c), /CDO|Cagayan|2027|PHT|PHP|₱|Philippine/);
+    // Missing dates always mean closed.
+    for (const now of ['2026-12-20T00:00:00Z', '2027-01-15T00:00:00Z']) assert.equal(phaseAt('active', c, at(now)), 'closed');
+  }
+});
+
+test('rules text: headings and lists are formatted, and everything is escaped', () => {
+  assert.equal(simpleText('# Who\r\n- One\r\n- <b>Two</b>\r\n\r\nEnd').s, '<h2>Who</h2><ul><li>One</li><li>&lt;b&gt;Two&lt;/b&gt;</li></ul><p>End</p>');
+});
+
+test('config: the stored CDO 2027 settings match its confirmed rules and validate', () => {
   assert.equal(C.voting_closes, '2027-01-22T10:00:00.000Z');
   assert.equal(C.group_max_members, 10);
   assert.equal(C.video_max_minutes, 5);
@@ -57,7 +118,7 @@ test('config: defaults match the confirmed CDO 2027 rules and validate', () => {
   assert.equal(C.sms_fallback_enabled, false);
   assert.equal(C.tie_break, 'judges');
   assert.deepEqual(validateConfig(C), []);
-  assert.ok(validateConfig({ ...DEFAULT_CONFIG, voting_opens: '2027-01-30T00:00:00Z' }).length > 0);
+  assert.ok(validateConfig({ ...C, voting_opens: '2027-01-30T00:00:00Z' }).length > 0);
   assert.ok(validateConfig({ ...DEFAULT_CONFIG, facebook_page_url: 'https://evil.example.com/' }).length > 0);
   assert.deepEqual(validateConfig({ ...DEFAULT_CONFIG, facebook_page_url: 'https://www.facebook.com/lightthemic', messenger_url: 'https://m.me/lightthemic' }), []);
 });
@@ -107,9 +168,12 @@ test('eligibility: age on Jan 29, 2027 (16–35 inclusive)', () => {
   assert.equal(ageOn('1991-01-29', '2027-01-29'), 36);
   assert.equal(ageOn('1991-01-30', '2027-01-29'), 35);
   assert.equal(ageOn('2001-02-30', '2027-01-29'), null);
-  assert.equal(normalizeMobile('0917 123 4567'), '+639171234567');
-  assert.equal(normalizeMobile('+63 917-123-4567'), '+639171234567');
-  assert.equal(normalizeMobile('abc'), null);
+  assert.equal(normalizeMobile('0917 123 4567', 'Philippines'), '+639171234567');
+  assert.equal(normalizeMobile('+63 917-123-4567', 'Philippines'), '+639171234567');
+  assert.equal(normalizeMobile('abc', 'Philippines'), null);
+  // Elsewhere a local number is kept as typed: it must never become a Philippine number.
+  assert.equal(normalizeMobile('0917 123 4567', 'Myanmar'), '09171234567');
+  assert.equal(normalizeMobile('+254 712 345 678', 'Kenya'), '+254712345678');
 });
 
 function input(o: Record<string, string>, members: unknown[] = []) {
@@ -247,7 +311,7 @@ test('messages: templates include registration number, links and guardian wordin
     eventName: 'Light The Mic CDO 2027', eventDateLine: 'Friday, January 29, 2027, 6:00 PM PHT', venue: 'MOGCHS', regNumber: 'LTM-CDO-0024',
     stageName: 'Grace Notes', firstName: 'Maria', statusUrl: 'https://vote.lightthemic.com/s/abc', voteUrl: 'https://vote.lightthemic.com/cdo-2027/grace-notes',
     votingOpensLine: 'Jan 11', votingClosesLine: 'Jan 22', correctionDeadlineLine: 'Jan 11 4 PM', message: 'Please use a clearer photo.',
-    guardianName: 'Ana', minorName: 'Maria', messengerUrl: 'https://m.me/lightthemic', facebookPageUrl: '',
+    guardianName: 'Ana', minorName: 'Maria', messengerUrl: 'https://m.me/lightthemic', facebookPageUrl: '', finalistCount: 5,
   };
   for (const kind of ['received', 'approved', 'rejected', 'correction', 'video_unavailable', 'finalist', 'guardian_verify'] as const) {
     for (const aud of ['artist', 'guardian'] as const) {
@@ -259,5 +323,7 @@ test('messages: templates include registration number, links and guardian wordin
   assert.ok(renderMessage('correction', 'artist', ctx).body.includes('clearer photo'));
   assert.ok(renderMessage('correction', 'guardian', ctx).body.includes("Maria's"));
   assert.ok(renderMessage('received', 'artist', ctx).body.includes('LTM-CDO-0024'));
+  assert.ok(renderMessage('finalist', 'artist', ctx).body.includes('one of the five finalists'));
+  assert.ok(renderMessage('finalist', 'artist', { ...ctx, finalistCount: 8 }).body.includes('one of the eight finalists'));
   assert.ok(introMessage('Light The Mic CDO 2027', 'LTM-CDO-0024', 'Grace Notes').includes('LTM-CDO-0024'));
 });

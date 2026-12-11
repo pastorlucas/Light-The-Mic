@@ -1,5 +1,6 @@
 import type { Env } from '../types.ts';
 import { notifyList } from './auth.ts';
+import { finalistCount } from './config.ts';
 import { getGuardians, publicArtistUrl, statusUrl, type ArtistRow, type EventRec } from './db.ts';
 import { sendEmail } from './email.ts';
 import { renderMessage, type Audience, type MessageContext, type MessageKind } from './messages.ts';
@@ -7,7 +8,7 @@ import { firstName } from './registration.ts';
 import { formatLocal } from './time.ts';
 
 export async function messageContext(env: Env, e: EventRec, a: ArtistRow, extra: Partial<MessageContext> = {}): Promise<MessageContext> {
-  const off = e.utc_offset_minutes;
+  const off = e.zone;
   const tz = e.config.timezone_label;
   return {
     eventName: e.name,
@@ -26,6 +27,7 @@ export async function messageContext(env: Env, e: EventRec, a: ArtistRow, extra:
     minorName: a.contact_name,
     messengerUrl: e.config.messenger_url,
     facebookPageUrl: e.config.facebook_page_url,
+    finalistCount: finalistCount(e.config),
     ...extra,
   };
 }

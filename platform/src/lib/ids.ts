@@ -6,6 +6,9 @@ export const RESERVED_SLUGS = new Set([
   'register', 'finalists', 'vote', 'admin', 'api', 's', 'media', 'og', 'static', 'privacy', 'rules', 'auth', 'artists',
 ]);
 
+/** Event ids share the top level of the site with these pages. */
+export const RESERVED_EVENT_IDS = new Set([...RESERVED_SLUGS, 'health', 'data-deletion']);
+
 export function slugify(input: string): string {
   const s = String(input || '')
     .normalize('NFKD')

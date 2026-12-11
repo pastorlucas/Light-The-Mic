@@ -14,15 +14,23 @@ export function ageOn(dob: string, ref: string): number | null {
   return age;
 }
 
-export function normalizeMobile(raw: string): string | null {
+const isPhilippines = (country: string) => /^\s*((the |republic of the )?philippines|pilipinas|ph)\s*$/i.test(country);
+
+/** `country` is the artist's own country: a local Philippine number ("0917…") only means +63 for someone in the Philippines. */
+export function normalizeMobile(raw: string, country: string): string | null {
   const s = String(raw || '').trim();
   if (!s) return null;
   const digits = s.replace(/[^\d+]/g, '');
   if (!/^\+?\d{7,15}$/.test(digits)) return null;
-  if (/^09\d{9}$/.test(digits)) return `+63${digits.slice(1)}`;
-  if (/^639\d{9}$/.test(digits)) return `+${digits}`;
+  if (isPhilippines(country)) {
+    if (/^09\d{9}$/.test(digits)) return `+63${digits.slice(1)}`;
+    if (/^639\d{9}$/.test(digits)) return `+${digits}`;
+  }
   return digits;
 }
+
+/** An example in the format people in this country use. */
+export const mobileExample = (country: string): string => (isPhilippines(country) ? '0917 123 4567' : 'your number with its country code, starting with +');
 
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 export const isEmail = (s: string) => EMAIL_RE.test(s) && s.length <= 200;
@@ -184,8 +192,8 @@ export function validateRegistration(input: RegistrationInput, c: EventConfig, m
   if (facebookContact.length < 3) e.facebookContact = 'Please enter your Facebook / Messenger name or profile link so we can reach you.';
   if (bio.length < 20) e.bio = 'Please write at least a sentence or two about yourself (20+ characters).';
 
-  const mobile = mobileRaw ? normalizeMobile(mobileRaw) : null;
-  if (mobileRaw && !mobile) e.mobile = 'Please enter a valid mobile number, e.g. 0917 123 4567.';
+  const mobile = mobileRaw ? normalizeMobile(mobileRaw, country) : null;
+  if (mobileRaw && !mobile) e.mobile = `Please enter a valid mobile number, e.g. ${mobileExample(country)}.`;
   const email = emailRaw || null;
   if (email && !isEmail(email)) e.email = 'Please enter a valid email address, or leave it blank.';
   if (!mobileRaw && !emailRaw) e.mobile = 'Please give a mobile number or an email address (in addition to Facebook).';
@@ -218,7 +226,7 @@ export function validateRegistration(input: RegistrationInput, c: EventConfig, m
       if (a !== null && a < 18 && name) {
         const gName = clean(m.guardianName, 100);
         const gRel = clean(m.guardianRelationship, 60);
-        const gMob = normalizeMobile(clean(m.guardianMobile, 30));
+        const gMob = normalizeMobile(clean(m.guardianMobile, 30), country);
         if (gName.length < 3 || gRel.length < 2 || !gMob) {
           e[key] = `${name} is under 18: please give their parent/guardian's name, relationship and mobile number.`;
         } else {
@@ -235,7 +243,7 @@ export function validateRegistration(input: RegistrationInput, c: EventConfig, m
     const gName = clean(g.name, 100);
     const gRel = clean(g.relationship, 60);
     const gMobRaw = clean(g.mobile, 30);
-    const gMob = normalizeMobile(gMobRaw);
+    const gMob = normalizeMobile(gMobRaw, country);
     const gEmail = clean(g.email, 200).toLowerCase();
     if (gName.length < 3) e.guardianName = "Please enter your parent/guardian's full name.";
     if (gRel.length < 2) e.guardianRelationship = 'Please enter their relationship to you.';
@@ -312,7 +320,7 @@ export interface NormalizedCorrection {
 }
 
 /** Fields an artist may change when an administrator requests a correction. */
-export function validateCorrection(input: CorrectionInput, c: EventConfig): { errors: Record<string, string>; data: NormalizedCorrection | null } {
+export function validateCorrection(input: CorrectionInput, c: EventConfig, country: string): { errors: Record<string, string>; data: NormalizedCorrection | null } {
   const e: Record<string, string> = {};
   const stageName = clean(input.stageName, 60);
   const category = clean(input.category, 60);
@@ -326,7 +334,7 @@ export function validateCorrection(input: CorrectionInput, c: EventConfig): { er
   if (bio.length < 20) e.bio = 'Please write at least a sentence or two about yourself (20+ characters).';
   if (city.length < 2) e.city = 'Please enter your city or municipality.';
   if (facebookContact.length < 3) e.facebookContact = 'Please enter your Facebook / Messenger name or profile link.';
-  const mobile = mobileRaw ? normalizeMobile(mobileRaw) : null;
+  const mobile = mobileRaw ? normalizeMobile(mobileRaw, country) : null;
   if (mobileRaw && !mobile) e.mobile = 'Please enter a valid mobile number.';
   if (emailRaw && !isEmail(emailRaw)) e.email = 'Please enter a valid email address, or leave it blank.';
   if (!mobileRaw && !emailRaw) e.mobile = 'Please give a mobile number or an email address.';

@@ -25,8 +25,9 @@
 | 10. Meta URLs | **Partly done** | Privacy Policy URL and category saved. Meta refuses `https://vote.lightthemic.com/data-deletion` while its crawler gets 403 (step 12) |
 | 11. Facebook page and Messenger links | **Done** (2026-12-10) | `https://www.facebook.com/lightthemic/` and `https://m.me/lightthemic`, saved in Admin, then Settings |
 | 12. Email and Facebook fixes, and the `/data-deletion` page | **Deployed** from commit `b0f6c2d` (approved and run by Darren). 47 tests and all live checks passed | Meta's crawler gets 403 from `/data-deletion`: see `PROJECT_HANDOFF.md`, section 5, item 0 |
-| 13. Outgoing email (Resend) | **In progress** (2026-12-10) | `mail.lightthemic.com` verified, key tested and stored. Next: deploy the matching sender `noreply@mail.lightthemic.com` (approved), then test registration, emails and email voting with a separate temporary event, so `cdo-2027` stays in draft |
+| 13. Outgoing email (Resend) | **In progress** (2026-12-10) | `mail.lightthemic.com` verified, key tested and stored, and the sender `noreply@mail.lightthemic.com` deployed (reported by Darren; all live checks passed). The temporary event `test-r7k2m9` was made active, but showed CDO dates and prizes. It is back in draft (reported by Darren, 2026-12-10), and the full test is **paused** until step 15 is deployed |
 | 14. Sharing address test | Written (2026-12-10). **Not run, not deployed. Needs approval** | See "Sharing address test" below |
+| 15. Event settings for any city (six fixes) | Written (2026-12-10). **Not deployed. Needs approval** | No database migration. After deploying: correct the dates, prizes and rules of `test-r7k2m9`, and paste `content/cdo-2027-rules.txt` into the CDO 2027 rules field (Darren's approval needed; the event stays in draft). See `PROJECT_HANDOFF.md`, section 5, item 00 |
 
 ### Sharing address test
 
@@ -146,7 +147,7 @@ Then the CDO 2027 event and its prizes are seeded **as draft**, plus one super a
 | Step | Needs |
 |---|---|
 | Email (Resend) | Account. Domain verification records added in Cloudflare DNS. `RESEND_API_KEY`. Free tier is 100 emails/day; see the README about the voting period |
-| Open registration | **Darren's explicit authorization, separate from deployment approval.** Then Admin, then Settings, then Status: `active`. First run a full test registration in production, then set it back to draft and delete it |
+| Open registration | **Darren's explicit authorization, separate from deployment approval.** Then Admin, then Settings, then Status: `active`, then confirm on the review page (the event's rules must be filled in first). First run a full test registration in production, then set it back to draft and delete it |
 | Facebook voting | Meta approval. `FACEBOOK_APP_ID` and secret set. Production test on Android and iPhone inside the Facebook and Messenger apps. Then Admin, then Settings, then enable Facebook voting |
 | Publish site changes | `CDO/artists/`, the date fixes in `index.html` and `CDO/index.html`, and `_config.yml`. These are still uncommitted and need a git push |
 | Voting-period capacity | Free Workers allow 100,000 requests/day. If promotion is very successful, Workers Paid ($5/month) may be needed for Jan 11–22. That decision needs approval |

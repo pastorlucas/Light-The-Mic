@@ -106,7 +106,7 @@ export function csvResponse(name: string, body: string): Response {
 }
 
 export function localTime(e: EventRec, isoStr: string | null): string {
-  return isoStr ? formatLocal(isoStr, e.utc_offset_minutes, e.config.timezone_label) : '';
+  return isoStr ? formatLocal(isoStr, e.zone, e.config.timezone_label) : '';
 }
 
 export { raw };

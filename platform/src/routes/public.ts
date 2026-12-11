@@ -1,12 +1,15 @@
 // Public pages: event gallery, registration form, artist voting pages, finalists, privacy, media.
 import type { App } from '../types.ts';
 import { adminEmail, loadAdmin, can } from '../lib/auth.ts';
-import { getEvent, getPublicArtist, listPublicArtists, publicArtistUrl, statusTokenHash, totalPrizes, type EventRec, type PublicArtist } from '../lib/db.ts';
-import { html, jsonScript, money, page, raw } from '../lib/html.ts';
+import { finalistCount, numberWord } from '../lib/config.ts';
+import { getEvent, getPublicArtist, listEvents, listPublicArtists, publicArtistUrl, statusTokenHash, type EventRec, type PublicArtist } from '../lib/db.ts';
+import { html, jsonScript, page, raw, simpleText } from '../lib/html.ts';
 import { htmlResponse, redirect, text } from '../lib/http.ts';
 import { youtubeThumb } from '../lib/links.ts';
-import { canRegister, formatLocal, formatLocalDate, formatLocalTime, formatShort, phaseAt } from '../lib/time.ts';
-import { eventFacts, followButtons, phaseNotice, prizeBlock, shareButtons, videoEmbed } from '../lib/ui.ts';
+import { mobileExample } from '../lib/registration.ts';
+import { setupProblems } from '../lib/setup.ts';
+import { canRegister, formatLocal, formatLocalDate, localDay, phaseAt } from '../lib/time.ts';
+import { eventFacts, followButtons, grandMoney, phaseNotice, prizeBlock, promoBase, shareButtons, totalMoney, videoEmbed } from '../lib/ui.ts';
 
 export function notFoundPage(message = 'Page not found.'): Response {
   return htmlResponse(page({ title: 'Not found | Light The Mic', noindex: true }, html`<main class="wrap section"><h1>Not found</h1><p>${message}</p></main>`), 404);
@@ -17,19 +20,8 @@ function photoUrl(env: App['env'], a: { artist_id: string }) {
 }
 
 function promoData(app: App, e: EventRec, a: PublicArtist | null) {
-  const off = e.utc_offset_minutes;
-  const grand = e.prizes[0];
   return {
-    eventName: e.name,
-    shortName: e.short_name,
-    city: e.city,
-    dateLine: `${formatLocalDate(e.starts_at, off)} · ${formatLocalTime(e.starts_at, off)}`,
-    venue: e.venue,
-    grandPrize: grand ? money(grand.amount, grand.currency) : '',
-    totalPrizes: money(totalPrizes(e), grand?.currency || 'PHP'),
-    votingLine: `Vote daily ${formatShort(e.config.voting_opens, off)} – ${formatShort(e.config.voting_closes, off)} ${e.config.timezone_label}`,
-    registerLine: `Register by ${formatShort(e.config.registration_closes, off)} ${e.config.timezone_label}`,
-    recruitmentUrl: e.config.recruitment_url,
+    ...promoBase(app.env, e, 'Vote daily'),
     artist: a
       ? {
           stageName: a.stage_name,
@@ -40,6 +32,50 @@ function promoData(app: App, e: EventRec, a: PublicArtist | null) {
         }
       : null,
   };
+}
+
+// ---------- Home ----------
+
+/**
+ * Open events that chose to be listed, plus the default event. An open event that is not listed (a private test,
+ * for example) is never shown here. With exactly one event, visitors go straight to it.
+ */
+export async function homePage(app: App): Promise<Response> {
+  const open: EventRec[] = [];
+  for (const row of await listEvents(app.env.DB)) {
+    if (row.status !== 'active') continue;
+    const e = await getEvent(app.env.DB, row.id);
+    if (e && (e.config.listed || e.id === app.env.DEFAULT_EVENT_ID)) open.push(e);
+  }
+  if (open.length === 1) return redirect(`/${open[0].id}`, 302);
+  open.reverse(); // soonest event first
+  return htmlResponse(
+    page(
+      { title: 'Light The Mic | Artist competitions', description: 'Light The Mic Christian artist competitions.', scripts: ['/static/js/common.js'] },
+      html`<main class="wrap section"><h1>Light The Mic competitions</h1>
+${open.length
+    ? html`<ul class="list">${open.map((e) => html`<li><a href="/${e.id}"><strong>${e.name}</strong></a><br><span class="muted">${e.city}, ${e.country} · ${formatLocal(e.starts_at, e.zone, e.config.timezone_label)}</span></li>`)}</ul>`
+    : html`<p>No competition is open right now. Please check back soon, or visit <a href="${app.env.SITE_URL}">our website</a>.</p>`}
+</main>`,
+    ),
+  );
+}
+
+// ---------- Rules ----------
+
+export async function rulesPage(app: App, eventId: string): Promise<Response> {
+  const e = await getEvent(app.env.DB, eventId);
+  if (!e || e.status === 'draft' || !e.config.rules.trim()) return notFoundPage('The rules for this event are not available.');
+  const url = `${app.env.PUBLIC_BASE_URL}/${e.id}/rules`;
+  return htmlResponse(
+    page(
+      { title: `Competition rules | ${e.name}`, description: `The rules of the ${e.name} artist competition.`, canonical: url, tag: e.short_name, homeHref: `/${e.id}` },
+      html`<main class="wrap section narrow prose"><p class="eyebrow">${e.name}</p><h1>Competition rules</h1>
+${e.config.eligibility_note ? html`<p><strong>${e.config.eligibility_note}</strong></p>` : ''}
+${simpleText(e.config.rules)}
+<p><a href="/${e.id}/register">Artist registration →</a></p></main>`,
+    ),
+  );
 }
 
 // ---------- Gallery ----------
@@ -60,7 +96,7 @@ export async function galleryPage(app: App, eventId: string): Promise<Response> 
   const e = await getEvent(app.env.DB, eventId);
   if (!e || e.status === 'draft') return notFoundPage('This event does not exist.');
   const phase = phaseAt(e.status, e.config, app.now);
-  const day = new Date(app.now + e.utc_offset_minutes * 60000).toISOString().slice(0, 10);
+  const day = localDay(app.now, e.zone);
   const artists = dailyShuffle(await listPublicArtists(app.env.DB, e.id), `${e.id}:${day}`);
   const finalists = e.finalists_published_at ? await publishedFinalists(app, e) : [];
   const url = `${app.env.PUBLIC_BASE_URL}/${e.id}`;
@@ -77,7 +113,8 @@ ${finalists.length ? html`<section class="wrap section"><h2>The finalists</h2><d
   ${artists.length ? html`<h2>${finalists.length ? 'All artists' : 'Artists'}</h2><p class="muted">Shown in a different random order each day.</p><div class="artist-grid">${artists.map((a) => artistCard(app, e, a, false))}</div>`
     : html`<p class="muted">Approved artists will appear here soon.</p>`}
 </section>
-<section class="wrap section">${prizeBlock(e)}${followButtons(e.config)}${shareButtons(url, `${e.name}: vote for Christian artists!`)}</section>
+<section class="wrap section">${prizeBlock(e)}${followButtons(e.config)}${shareButtons(url, `${e.name}: vote for Christian artists!`)}
+${e.config.rules.trim() ? html`<p><a href="/${e.id}/rules">Competition rules →</a></p>` : ''}</section>
 </main>`;
   return htmlResponse(
     page(
@@ -87,7 +124,7 @@ ${finalists.length ? html`<section class="wrap section"><h2>The finalists</h2><d
         canonical: url,
         tag: e.short_name,
         homeHref: `/${e.id}`,
-        og: { title: `${e.name}: Vote for your favourite Christian artist`, description: `Win ${e.prizes[0] ? money(e.prizes[0].amount) : ''}! Watch the performances and vote daily.`, url },
+        og: { title: `${e.name}: Vote for your favourite Christian artist`, description: `Win ${grandMoney(e)}! Watch the performances and vote daily.`, url },
         fbAppId: app.env.FACEBOOK_APP_ID,
         scripts: ['/static/js/common.js'],
       },
@@ -123,6 +160,7 @@ export async function finalistsPage(app: App, eventId: string): Promise<Response
   if (!e.finalists_published_at) return redirect(`/${e.id}`, 302);
   const list = await publishedFinalists(app, e);
   const url = `${app.env.PUBLIC_BASE_URL}/${e.id}/finalists`;
+  const n = finalistCount(e.config);
   return htmlResponse(
     page(
       {
@@ -130,7 +168,7 @@ export async function finalistsPage(app: App, eventId: string): Promise<Response
         canonical: url,
         tag: e.short_name,
         homeHref: `/${e.id}`,
-        og: { title: `${e.name}: Meet the five finalists!`, description: `See them live ${formatLocal(e.starts_at, e.utc_offset_minutes, e.config.timezone_label)} at ${e.venue}.`, url },
+        og: { title: `${e.name}: Meet the ${n === 1 ? 'finalist' : `${numberWord(n)} finalists`}!`, description: `See them live ${formatLocal(e.starts_at, e.zone, e.config.timezone_label)} at ${e.venue}.`, url },
         scripts: ['/static/js/common.js'],
       },
       html`<main><section class="hero-band"><div class="wrap"><p class="eyebrow">${e.name}</p><h1>The finalists</h1>${eventFacts(e)}</div></section>
@@ -148,10 +186,10 @@ export async function artistPage(app: App, eventId: string, slug: string): Promi
   if (!a) return notFoundPage('This artist page is not available.');
   const env = app.env;
   const c = e.config;
-  const off = e.utc_offset_minutes;
+  const off = e.zone;
   const url = publicArtistUrl(env, e.id, a.slug);
   const phase = phaseAt(e.status, c, app.now);
-  const grand = e.prizes[0];
+  const grand = grandMoney(e);
   const isFinalist = e.finalists_published_at
     ? !!(await env.DB.prepare('SELECT 1 FROM finalists WHERE event_id = ? AND artist_id = ? AND confirmed_at IS NOT NULL').bind(e.id, a.artist_id).first())
     : false;
@@ -207,7 +245,7 @@ export async function artistPage(app: App, eventId: string, slug: string): Promi
   ${jsonScript('promo-data', promoData(app, e, a))}
 </section>
 <section class="wrap section narrow">
-  ${grand ? html`<p class="prize-callout">Grand prize <strong>${money(grand.amount, grand.currency)}</strong> · ${money(totalPrizes(e))} in total cash prizes</p>` : ''}
+  ${grand ? html`<p class="prize-callout">Grand prize <strong>${grand}</strong> · ${totalMoney(e)} in total cash prizes</p>` : ''}
   <p><a href="/${e.id}">See all artists →</a></p>
 </section>
 </main>`;
@@ -222,7 +260,7 @@ export async function artistPage(app: App, eventId: string, slug: string): Promi
         homeHref: `/${e.id}`,
         og: {
           title: `Vote for ${a.stage_name} | ${e.name}`,
-          description: `Watch ${a.stage_name}'s performance and vote once a day. Grand prize ${grand ? money(grand.amount) : ''}!`,
+          description: `Watch ${a.stage_name}'s performance and vote once a day.${grand ? ` Grand prize ${grand}!` : ''}`,
           url,
           image: ogImage,
           imageWidth: 1200,
@@ -246,9 +284,11 @@ export async function registerPage(app: App, eventId: string): Promise<Response>
   const e = await getEvent(app.env.DB, eventId);
   if (!e || e.status === 'draft') return notFoundPage();
   const c = e.config;
-  const off = e.utc_offset_minutes;
-  const open = canRegister(e.status, c, app.now);
+  const off = e.zone;
+  const ready = setupProblems(e).length === 0;
+  const open = ready && canRegister(e.status, c, app.now);
   const env = app.env;
+  const refDate = formatLocalDate(`${c.age_reference_date}T00:00:00.000Z`, 0);
   const url = `${env.PUBLIC_BASE_URL}/${e.id}/register`;
   const options = c.categories.map((x) => html`<option>${x}</option>`);
 
@@ -274,7 +314,7 @@ export async function registerPage(app: App, eventId: string): Promise<Response>
 
   <fieldset class="form-section" data-group-section hidden>
     <legend>Group members</legend>
-    <p class="hint">List every other performer (you are performer 1). All performers must be ${c.min_age}–${c.max_age} years old on ${formatLocalDate(c.age_reference_date + 'T00:00:00.000Z', 0)}.</p>
+    <p class="hint">List every other performer (you are performer 1). All performers must be ${c.min_age}–${c.max_age} years old on ${refDate}.</p>
     <div data-members></div>
     <button class="btn btn-outline" type="button" data-add-member>+ Add performer</button>
     <small data-error-for="members"></small>
@@ -284,11 +324,12 @@ export async function registerPage(app: App, eventId: string): Promise<Response>
   <fieldset class="form-section">
     <legend>2 · About you</legend>
     <p class="hint">For groups, the group leader or main contact fills this in. Private: never shown publicly.</p>
+    ${c.eligibility_note ? html`<p class="notice">${c.eligibility_note}</p>` : ''}
     <div class="form-grid two">
       <div class="field"><label for="contactName">Full name</label><input id="contactName" name="contactName" autocomplete="name" required><small data-error-for="contactName"></small></div>
-      <div class="field"><label for="dob">Date of birth</label><input id="dob" name="dob" type="date" required><small class="hint">Eligible ages: ${c.min_age}–${c.max_age} on the event date.</small><small data-error-for="dob"></small></div>
+      <div class="field"><label for="dob">Date of birth</label><input id="dob" name="dob" type="date" required><small class="hint">Eligible ages: ${c.min_age}–${c.max_age} on ${refDate}.</small><small data-error-for="dob"></small></div>
       <div class="field"><label for="city">City / municipality</label><input id="city" name="city" autocomplete="address-level2" required><small data-error-for="city"></small></div>
-      <div class="field"><label for="country">Country</label><input id="country" name="country" value="Philippines" autocomplete="country-name" required><small data-error-for="country"></small></div>
+      <div class="field"><label for="country">Country</label><input id="country" name="country" value="${e.country}" autocomplete="country-name" required><small data-error-for="country"></small></div>
       <div class="field"><label for="church">Church <span class="optional">(optional)</span></label><input id="church" name="church" maxlength="120"></div>
     </div>
   </fieldset>
@@ -297,8 +338,8 @@ export async function registerPage(app: App, eventId: string): Promise<Response>
     <legend>3 · How we contact you</legend>
     <p class="hint">We mainly communicate through <strong>Facebook Messenger</strong>. Email is optional.</p>
     <div class="form-grid two">
-      <div class="field"><label for="facebookContact">Facebook / Messenger name or profile link</label><input id="facebookContact" name="facebookContact" required placeholder="e.g. Juan Dela Cruz or facebook.com/…"><small data-error-for="facebookContact"></small></div>
-      <div class="field"><label for="mobile">Mobile number</label><input id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567"><small class="hint">Mobile or email is required.</small><small data-error-for="mobile"></small></div>
+      <div class="field"><label for="facebookContact">Facebook / Messenger name or profile link</label><input id="facebookContact" name="facebookContact" required placeholder="Your Facebook name or facebook.com/…"><small data-error-for="facebookContact"></small></div>
+      <div class="field"><label for="mobile">Mobile number</label><input id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel"><small class="hint">Example: ${mobileExample(e.country)}. Mobile or email is required.</small><small data-error-for="mobile"></small></div>
       <div class="field"><label for="email">Email <span class="optional">(optional)</span></label><input id="email" name="email" type="email" autocomplete="email"><small class="hint">If given, we'll email you status updates.</small><small data-error-for="email"></small></div>
     </div>
   </fieldset>
@@ -320,7 +361,7 @@ export async function registerPage(app: App, eventId: string): Promise<Response>
     <div class="confirmations">
       <label class="check-row" data-guardian-consent hidden><input type="checkbox" name="guardianConsent"><span>My parent/guardian (and the parent/guardian of every performer under 18) knows about this application and consents to participation and publication. I understand Light The Mic will contact them to confirm.</span></label>
       <small data-error-for="guardianConsent"></small>
-      <label class="check-row"><input type="checkbox" name="rulesAccepted" required><span>I have read and accept the <a href="${c.recruitment_url}#rules" target="_blank" rel="noopener">competition rules</a>, and the information I gave is true.</span></label>
+      <label class="check-row"><input type="checkbox" name="rulesAccepted" required><span>I have read and accept the <a href="/${e.id}/rules" target="_blank" rel="noopener">competition rules</a>, and the information I gave is true.</span></label>
       <small data-error-for="rulesAccepted"></small>
       <label class="check-row"><input type="checkbox" name="copyrightConfirmed" required><span>I confirm that I (and my group) have the necessary copyright and publication permissions for this performance and video.</span></label>
       <small data-error-for="copyrightConfirmed"></small>
@@ -339,12 +380,12 @@ export async function registerPage(app: App, eventId: string): Promise<Response>
   const body = html`<main>
 <section class="hero-band"><div class="wrap">
   <p class="eyebrow">${e.name} · Artist registration</p>
-  <h1>Your talent. His glory.</h1>
+  <h1>${c.promo_tagline || 'Artist registration'}</h1>
   ${phaseNotice(e, app.now)}
   ${prizeBlock(e)}
 </div></section>
 <section class="wrap section narrow">
-  ${open ? form : html`<div class="notice"><h2>Registration is not open</h2><p>${phaseAt(e.status, c, app.now) === 'upcoming' && c.registration_opens ? `Registration opens ${formatLocal(c.registration_opens, off, c.timezone_label)}.` : 'Registration for this competition has closed.'}</p><p><a href="/${e.id}">See the artists →</a></p></div>`}
+  ${open ? form : html`<div class="notice"><h2>Registration is not open</h2><p>${!ready && canRegister(e.status, c, app.now) ? 'We are still preparing this competition. Please check back soon.' : phaseAt(e.status, c, app.now) === 'upcoming' && c.registration_opens ? `Registration opens ${formatLocal(c.registration_opens, off, c.timezone_label)}.` : 'Registration for this competition has closed.'}</p><p><a href="/${e.id}">See the artists →</a></p></div>`}
 </section>
 ${jsonScript('reg-config', { refDate: c.age_reference_date, minAge: c.min_age, maxAge: c.max_age, groupMax: c.group_max_members })}
 </main>`;
@@ -353,11 +394,11 @@ ${jsonScript('reg-config', { refDate: c.age_reference_date, minAge: c.min_age, m
     page(
       {
         title: `Artist registration | ${e.name}`,
-        description: `Register for the ${e.name} Christian artist competition. Win ${e.prizes[0] ? money(e.prizes[0].amount) : ''}!`,
+        description: `Register for the ${e.name} Christian artist competition. Win ${grandMoney(e)}!`,
         canonical: url,
         tag: e.short_name,
         homeHref: c.recruitment_url || `/${e.id}`,
-        og: { title: `Calling all Christian artists! ${e.name}`, description: `Win ${e.prizes[0] ? money(e.prizes[0].amount) : ''}: ${money(totalPrizes(e))} in total cash prizes.`, url },
+        og: { title: [c.promo_intro, c.promo_headline, e.name].filter(Boolean).join(' '), description: `Win ${grandMoney(e)}: ${totalMoney(e)} in total cash prizes.`, url },
         head: env.TURNSTILE_SITE_KEY ? raw('<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>') : undefined,
         scripts: ['/static/js/common.js', '/static/js/register.js'],
       },
@@ -374,7 +415,7 @@ export function privacyPage(): Response {
       { title: 'Privacy notice | Light The Mic' },
       html`<main class="wrap section narrow prose">
 <h1>Privacy notice</h1>
-<p>Light The Mic ("we") runs Christian artist competitions. This notice explains how we handle personal information under the Philippine Data Privacy Act of 2012 (RA 10173) and similar laws.</p>
+<p>Light The Mic ("we") runs Christian artist competitions. This notice explains how we handle personal information in every country where we hold an event, under the privacy laws that apply there, including the Philippine Data Privacy Act of 2012 (RA 10173).</p>
 <h2>What we collect from artists</h2>
 <p>Name, date of birth, city and country, contact details (Facebook/Messenger, mobile, optional email), optional church, biography, photo, performance video link, group member names and dates of birth, and parent/guardian details for anyone under 18.</p>
 <h2>What is public</h2>
@@ -385,7 +426,7 @@ export function privacyPage(): Response {
 <p>To run the competition, communicate with participants (mainly through Facebook Messenger), verify parental consent, prevent fraud and announce results. Ministry announcements are sent only to people who opt in separately.</p>
 <h2>Who can see it</h2>
 <p>Only authorised Light The Mic ministry administrators for the specific event. We do not sell personal information.</p>
-<p>We use Resend, an email delivery service, to send emails such as voting codes and application updates. Resend receives the recipient's email address and the content of the message, only so it can deliver the email for us, and may process them outside the Philippines.</p>
+<p>We use Resend, an email delivery service, to send emails such as voting codes and application updates. Resend receives the recipient's email address and the content of the message, only so it can deliver the email for us, and may process them outside your country.</p>
 <h2>Retention</h2>
 <p>Competition records are kept for up to 12 months after the event, then deleted or anonymised, except where needed for prize or legal records.</p>
 <h2>Your rights</h2>
@@ -438,7 +479,7 @@ export function dataDeletionPage(): Response {
 <h2>If you voted with your email address</h2>
 <p>We store a scrambled code made from your email address, and the part after the @ sign. Tell us the address you voted with so we can find your record.</p>
 <h2>If you are an artist, or a parent or guardian</h2>
-<p>Include the registration number (for example, LTM-CDO-0001). We will delete the application, including contact details, dates of birth, group member and guardian details, biography, photo and video link. Parents and guardians may ask on behalf of a child under 18.</p>
+<p>Include the registration number shown on your confirmation page. We will delete the application, including contact details, dates of birth, group member and guardian details, biography, photo and video link. Parents and guardians may ask on behalf of a child under 18.</p>
 <p>Deleting your data also withdraws you from the competition. Withdrawing from your private status page removes you from the competition, but does not delete your data. To have it deleted, please message us.</p>
 <h2>What we may keep</h2>
 <ul>

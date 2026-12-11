@@ -1,5 +1,6 @@
 -- Development-only: opens the event and adds test administrator accounts. Never run against production.
-UPDATE events SET status = 'active' WHERE id = 'cdo-2027';
+-- An event needs rules before it can take registrations. The real CDO text is in content/cdo-2027-rules.txt.
+UPDATE events SET status = 'active', config = json_set(config, '$.rules', 'Development rules, used only for local testing. Performances must be suitable for all ages.') WHERE id = 'cdo-2027';
 INSERT INTO admin_users (email, name, active, created_at) VALUES
   ('admin@example.org', 'Dev Super Admin', 1, '2026-12-10T00:00:00.000Z'),
   ('cdo-admin@example.org', 'Dev CDO Admin', 1, '2026-12-10T00:00:00.000Z'),

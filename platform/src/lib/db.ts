@@ -2,7 +2,7 @@ import type { D1Database, Env } from '../types.ts';
 import { parseConfig, type EventConfig } from './config.ts';
 import { base64url, hmacBytes, hmacHex, sha256Hex } from './crypto.ts';
 import { slugify } from './ids.ts';
-import { iso } from './time.ts';
+import { isTimeZone, iso, type Zone } from './time.ts';
 
 export interface Prize {
   rank: number;
@@ -19,8 +19,9 @@ export interface EventRec {
   country: string;
   venue: string;
   starts_at: string;
-  timezone: string;
-  utc_offset_minutes: number;
+  timezone: string;            // IANA name, e.g. "Asia/Manila"; '' until the event is set up
+  utc_offset_minutes: number;  // only a fallback while the time zone is not set; never use it directly
+  zone: Zone;                  // use this for every local time
   status: string;
   id_prefix: string;
   reg_seq: number;
@@ -40,7 +41,8 @@ export async function getEvent(db: D1Database, id: string): Promise<EventRec | n
     .prepare('SELECT rank, label, amount, currency FROM prizes WHERE event_id = ? ORDER BY rank')
     .bind(id)
     .all<Prize>();
-  return { ...(row as unknown as EventRec), config: parseConfig(row.config as string), prizes: prizes.results };
+  const e = row as unknown as EventRec;
+  return { ...e, zone: isTimeZone(e.timezone) ? e.timezone : e.utc_offset_minutes, config: parseConfig(row.config as string), prizes: prizes.results };
 }
 
 export async function listEvents(db: D1Database): Promise<{ id: string; name: string; status: string; starts_at: string }[]> {
@@ -60,9 +62,10 @@ export interface AuditEntry {
   ipHash?: string | null;
 }
 
-export function auditStmt(db: D1Database, a: AuditEntry, now: number) {
+/** `onlyIf` (an SQL condition and its values) records the entry only when the change it describes was really made. */
+export function auditStmt(db: D1Database, a: AuditEntry, now: number, onlyIf: { sql: string; values: unknown[] } = { sql: '1 = 1', values: [] }) {
   return db
-    .prepare('INSERT INTO audit_log (event_id, actor, action, entity, entity_id, detail, ip_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .prepare(`INSERT INTO audit_log (event_id, actor, action, entity, entity_id, detail, ip_hash, created_at) SELECT ?,?,?,?,?,?,?,? WHERE ${onlyIf.sql}`)
     .bind(
       a.eventId,
       a.actor,
@@ -72,6 +75,7 @@ export function auditStmt(db: D1Database, a: AuditEntry, now: number) {
       a.detail === undefined ? null : JSON.stringify(a.detail),
       a.ipHash ?? null,
       iso(now),
+      ...onlyIf.values,
     );
 }
 

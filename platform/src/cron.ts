@@ -4,7 +4,7 @@ import { notifyList } from './lib/auth.ts';
 import { getEvent, listEvents, type EventRec } from './lib/db.ts';
 import { sendEmail } from './lib/email.ts';
 import { checkYouTube } from './lib/external.ts';
-import { formatLocal, iso, localDay, phaseAt } from './lib/time.ts';
+import { formatLocal, iso, localDay, localHour as hourIn, phaseAt } from './lib/time.ts';
 
 async function alreadySent(env: Env, eventId: string, kind: string): Promise<boolean> {
   return !!(await env.DB.prepare('SELECT 1 FROM notifications WHERE event_id = ? AND kind = ? LIMIT 1').bind(eventId, kind).first());
@@ -40,8 +40,8 @@ export async function runCron(env: Env, now: number): Promise<void> {
 }
 
 async function eventCron(env: Env, e: EventRec, now: number): Promise<void> {
-  const off = e.utc_offset_minutes;
-  const localHour = new Date(now + off * 60000).getUTCHours();
+  const off = e.zone;
+  const localHour = hourIn(now, off);
   const day = localDay(now, off);
   const phase = phaseAt(e.status, e.config, now);
   const link = `${env.PUBLIC_BASE_URL}/admin/e/${e.id}?f=review`;

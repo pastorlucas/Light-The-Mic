@@ -92,7 +92,32 @@ ${(o.scripts || []).map((s) => `<script src="${esc(s)}" defer></script>`).join('
 </html>`;
 }
 
-export function money(amount: number, currency = 'PHP'): string {
-  const sym = currency === 'PHP' ? '₱' : `${currency} `;
-  return `${sym}${Math.round(amount).toLocaleString('en-US')}`;
+// Only symbols that cannot be mistaken for another country's money. Any other currency shows its code: "KES 50,000".
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  PHP: '₱', USD: 'US$', EUR: '€', GBP: '£', AUD: 'A$', CAD: 'CA$', NZD: 'NZ$', SGD: 'S$', HKD: 'HK$', INR: '₹', NGN: '₦', KRW: '₩',
+};
+
+/** The currency is always required, so no event can show another country's money by accident. */
+export function money(amount: number, currency: string): string {
+  return `${CURRENCY_SYMBOLS[currency] ?? (currency ? `${currency} ` : '')}${Math.round(amount).toLocaleString('en-US')}`;
+}
+
+/** Plain text with simple structure: "# " headings, "- " list items, other lines as paragraphs. Everything is escaped. */
+export function simpleText(text: string): Raw {
+  const out: Raw[] = [];
+  let items: Raw[] = [];
+  const endList = () => {
+    if (items.length) out.push(html`<ul>${items}</ul>`);
+    items = [];
+  };
+  for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+    if (line.startsWith('- ')) {
+      items.push(html`<li>${line.slice(2)}</li>`);
+      continue;
+    }
+    endList();
+    out.push(line.startsWith('# ') ? html`<h2>${line.slice(2)}</h2>` : html`<p>${line}</p>`);
+  }
+  endList();
+  return html`${out}`;
 }

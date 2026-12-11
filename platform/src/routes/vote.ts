@@ -94,7 +94,7 @@ async function votingEvent(app: App, eventId: string): Promise<EventRec | Respon
   const e = await getEvent(app.env.DB, eventId);
   if (!e) return json({ error: 'Event not found.' }, 404);
   if (!canVote(e.status, e.config, app.now)) {
-    return json({ error: `Voting is not open. Voting runs ${formatLocal(e.config.voting_opens, e.utc_offset_minutes, e.config.timezone_label)} – ${formatLocal(e.config.voting_closes, e.utc_offset_minutes, e.config.timezone_label)}.` }, 409);
+    return json({ error: `Voting is not open. Voting runs ${formatLocal(e.config.voting_opens, e.zone, e.config.timezone_label)} – ${formatLocal(e.config.voting_closes, e.zone, e.config.timezone_label)}.` }, 409);
   }
   return e;
 }
@@ -199,7 +199,7 @@ export async function facebookCallback(app: App): Promise<Response> {
   const raw = getCookie(app.req, 'ltm_fbstate') || '';
   const [state, eventId, back] = raw.split('|');
   const clear = cookie(env, 'ltm_fbstate', '', { maxAge: 0 });
-  if (!state || app.url.searchParams.get('state') !== state) return redirect(`/${eventId || env.DEFAULT_EVENT_ID}?fb=error`, 302, { 'Set-Cookie': clear });
+  if (!state || app.url.searchParams.get('state') !== state) return redirect(`/${eventId || ''}?fb=error`, 302, { 'Set-Cookie': clear });
   const code = app.url.searchParams.get('code');
   const e = await getEvent(env.DB, eventId);
   if (!code || !e || !e.config.facebook_voting_enabled || !env.FACEBOOK_APP_ID || !env.FACEBOOK_APP_SECRET) return redirect(`${back || '/'}?fb=cancelled`, 302, { 'Set-Cookie': clear });
@@ -238,7 +238,7 @@ export async function voterMe(app: App, eventId: string): Promise<Response> {
   const headers: Record<string, string> = {};
   if (!getCookie(app.req, DEVICE_COOKIE)) headers['Set-Cookie'] = cookie(app.env, DEVICE_COOKIE, randomToken(16), { maxAge: 400 * 86400 });
   const voter = await sessionVoter(app, e.id);
-  const day = localDay(app.now, e.utc_offset_minutes);
+  const day = localDay(app.now, e.zone);
   if (!voter) return json({ verified: false, day, open: canVote(e.status, e.config, app.now) }, 200, headers);
   const today = await app.env.DB.prepare(
     `SELECT p.stage_name, p.slug FROM votes v JOIN artist_profiles p ON p.artist_id = v.artist_id WHERE v.event_id = ? AND v.voter_id = ? AND v.vote_day = ?`,
@@ -252,7 +252,8 @@ export async function voterMe(app: App, eventId: string): Promise<Response> {
       day,
       open: canVote(e.status, e.config, app.now),
       votedToday: today ? { stageName: today.stage_name, slug: today.slug } : null,
-      nextVoteAt: iso(nextLocalMidnight(app.now, e.utc_offset_minutes)),
+      timezoneLabel: e.config.timezone_label,
+      nextVoteAt: iso(nextLocalMidnight(app.now, e.zone)),
     },
     200,
     headers,
@@ -292,7 +293,7 @@ export async function castVote(app: App, eventId: string): Promise<Response> {
   const deviceRaw = getCookie(req, DEVICE_COOKIE);
   const deviceHash = deviceRaw ? (await hmacHex(env.HASH_SALT, `dev:${deviceRaw}`)).slice(0, 32) : null;
   const { asn, country } = cfInfo(req);
-  const day = localDay(now, e.utc_offset_minutes);
+  const day = localDay(now, e.zone);
   const c = e.config;
 
   const flags: string[] = [];
@@ -317,7 +318,7 @@ export async function castVote(app: App, eventId: string): Promise<Response> {
   )
     .bind(e.id, artist.artist_id, voter.id, day, status, ipH, asn, country, deviceHash, iso(now))
     .first<{ id: number }>();
-  const nextVoteAt = iso(nextLocalMidnight(now, e.utc_offset_minutes));
+  const nextVoteAt = iso(nextLocalMidnight(now, e.zone));
   if (!inserted) {
     const prev = await env.DB.prepare('SELECT p.stage_name FROM votes v JOIN artist_profiles p ON p.artist_id = v.artist_id WHERE v.event_id = ? AND v.voter_id = ? AND v.vote_day = ?')
       .bind(e.id, voter.id, day)

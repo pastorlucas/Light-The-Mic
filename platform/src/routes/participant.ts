@@ -28,6 +28,7 @@ import { formatRegNumber, slugify, uniqueSlugFrom } from '../lib/ids.ts';
 import { introMessage } from '../lib/messages.ts';
 import { notifyAdmins, notifyArtist } from '../lib/notify.ts';
 import { inputFromFields, validateCorrection, validateRegistration } from '../lib/registration.ts';
+import { setupProblems } from '../lib/setup.ts';
 import { canArtistCorrect, canRegister, canReplaceVideo, formatLocal, formatShort, iso, phaseAt } from '../lib/time.ts';
 import { followButtons, phaseNotice, STATUS_LABELS } from '../lib/ui.ts';
 import { parseVideoUrl, isVideoLink } from '../lib/links.ts';
@@ -55,6 +56,11 @@ export async function eventPublicJson(app: App, eventId: string): Promise<Respon
       totalPrizes: totalPrizes(e),
       facebookPageUrl: c.facebook_page_url,
       messengerUrl: c.messenger_url,
+      city: e.city,
+      country: e.country,
+      timezone: e.timezone,
+      timezoneLabel: c.timezone_label,
+      rulesUrl: `${app.env.PUBLIC_BASE_URL}/${e.id}/rules`,
       registerUrl: `${app.env.PUBLIC_BASE_URL}/${e.id}/register`,
       artistsUrl: `${app.env.PUBLIC_BASE_URL}/${e.id}`,
     },
@@ -89,6 +95,8 @@ export async function registerApi(app: App, eventId: string): Promise<Response> 
   const e = await getEvent(env.DB, eventId);
   if (!e) return json({ error: 'Event not found.' }, 404);
   if (!canRegister(e.status, e.config, now)) return json({ error: 'Registration is closed.' }, 409);
+  // Artists accept the rules and dates when they register, so an unfinished event never takes entries.
+  if (setupProblems(e).length) return json({ error: 'Registration is not open yet.' }, 409);
 
   let form: FormData;
   try {
@@ -218,7 +226,7 @@ export async function statusPage(app: App, token: string): Promise<Response> {
   if (!e) return notFoundPage();
   const env = app.env;
   const c = e.config;
-  const off = e.utc_offset_minutes;
+  const off = e.zone;
   const welcome = app.url.searchParams.get('welcome') === '1';
   const statusLink = `${env.PUBLIC_BASE_URL}/s/${token}`;
   const intro = introMessage(e.name, a.reg_number, a.stage_name);
@@ -410,6 +418,7 @@ export async function statusUpdateApi(app: App, token: string): Promise<Response
       facebookContact: get('facebookContact'),
     },
     e.config,
+    a.country,
   );
   const photo = await sniffPhoto(form.get('photo'), false);
   const fields = { ...v.errors };

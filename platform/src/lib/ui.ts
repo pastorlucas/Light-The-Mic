@@ -1,18 +1,47 @@
 // Shared public UI fragments.
-import type { EventConfig } from './config.ts';
-import type { EventRec } from './db.ts';
+import type { Env } from '../types.ts';
+import { finalistCount, numberWord, type EventConfig } from './config.ts';
+import { totalPrizes, type EventRec } from './db.ts';
 import { html, money, raw, type Raw } from './html.ts';
 import { facebookEmbed, youtubeEmbed } from './links.ts';
+import { eventCurrency, recruitmentUrl } from './setup.ts';
 import { formatLocal, formatShort, phaseAt, type Phase } from './time.ts';
 
+/** "₱35,000", "US$5,000" or "KES 50,000", in the event's own currency. */
+export const totalMoney = (e: EventRec): string => money(totalPrizes(e), eventCurrency(e));
+export const grandMoney = (e: EventRec): string => (e.prizes[0] ? money(e.prizes[0].amount, eventCurrency(e)) : '');
+
+/** Event details for the graphics made in the browser (public/static/js/promo.js). Everything comes from this event. */
+export function promoBase(env: Env, e: EventRec, votingPrefix: string) {
+  const c = e.config;
+  const n = finalistCount(c);
+  return {
+    eventName: e.name,
+    shortName: e.short_name,
+    city: e.city,
+    venue: e.venue,
+    dateLine: formatLocal(e.starts_at, e.zone, c.timezone_label),
+    grandPrize: grandMoney(e),
+    totalPrizes: totalMoney(e),
+    prizes: e.prizes.map((p) => ({ label: p.label, amount: money(p.amount, p.currency) })),
+    votingLine: `${votingPrefix} ${formatShort(c.voting_opens, e.zone)} – ${formatShort(c.voting_closes, e.zone)} ${c.timezone_label}`,
+    registerLine: `Register by ${formatShort(c.registration_closes, e.zone)} ${c.timezone_label}`,
+    recruitmentUrl: recruitmentUrl(env, e),
+    ages: `${c.min_age}–${c.max_age}`,
+    finalistsLine: `${n} finalist${n === 1 ? ' performs' : 's perform'} live`,
+    intro: c.promo_intro,
+    headline: c.promo_headline,
+    tagline: c.promo_tagline,
+  };
+}
+
 export function prizeBlock(e: EventRec): Raw {
-  const total = e.prizes.reduce((s, p) => s + p.amount, 0);
   const [first, ...rest] = e.prizes;
   if (!first) return raw('');
   return html`<section class="prize-block" aria-label="Cash prizes">
   <div class="prize prize-grand"><span class="prize-rank">${first.label}</span><span class="prize-amount">${money(first.amount, first.currency)}</span></div>
   <div class="prize-row">${rest.map((p) => html`<div class="prize"><span class="prize-rank">${p.label}</span><span class="prize-amount">${money(p.amount, p.currency)}</span></div>`)}</div>
-  <p class="prize-total">${money(total, first.currency)} in total cash prizes</p>
+  <p class="prize-total">${totalMoney(e)} in total cash prizes</p>
 </section>`;
 }
 
@@ -48,8 +77,9 @@ export function videoEmbed(p: { video_platform: string; video_id: string | null;
 
 export function phaseNotice(e: EventRec, now: number): Raw {
   const c = e.config;
-  const off = e.utc_offset_minutes;
+  const off = e.zone;
   const tz = c.timezone_label;
+  const n = finalistCount(c);
   const p: Phase = phaseAt(e.status, c, now);
   const map: Record<Phase, Raw> = {
     draft: html`<p>This competition is not open yet.</p>`,
@@ -57,17 +87,16 @@ export function phaseNotice(e: EventRec, now: number): Raw {
     registration: html`<p>Registration and video links close <strong>${formatLocal(c.registration_closes, off, tz)}</strong>. Public voting opens <strong>${formatShort(c.voting_opens, off)} ${tz}</strong>.</p>`,
     review: html`<p>Registration is closed. Public voting opens <strong>${formatLocal(c.voting_opens, off, tz)}</strong>.</p>`,
     voting: html`<p><strong>Public voting is open</strong> until ${formatLocal(c.voting_closes, off, tz)}. One verified vote per person per day.</p>`,
-    closed: html`<p>Public voting has closed. ${e.finalists_published_at ? 'The five finalists have been announced!' : 'Finalists will be announced soon.'}</p>`,
+    closed: html`<p>Public voting has closed. ${e.finalists_published_at ? n === 1 ? 'The finalist has been announced!' : `The ${numberWord(n)} finalists have been announced!` : 'Finalists will be announced soon.'}</p>`,
     archived: html`<p>This competition has ended.</p>`,
   };
   return html`<div class="phase-notice phase-${p}">${map[p]}</div>`;
 }
 
 export function eventFacts(e: EventRec): Raw {
-  const off = e.utc_offset_minutes;
   return html`<dl class="facts">
-  <div><dt>Live event</dt><dd>${formatLocal(e.starts_at, off, e.config.timezone_label)}</dd></div>
-  <div><dt>Venue</dt><dd>${e.venue}, ${e.city}</dd></div>
+  <div><dt>Live event</dt><dd>${formatLocal(e.starts_at, e.zone, e.config.timezone_label)}</dd></div>
+  <div><dt>Venue</dt><dd>${[e.venue, e.city, e.country].filter(Boolean).join(', ')}</dd></div>
 </dl>`;
 }
 

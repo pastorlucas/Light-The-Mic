@@ -1,7 +1,8 @@
 // Admin: applications, review, guardians, communication, settings, users, export, audit, promo.
 import type { App } from '../types.ts';
 import { adminEmail, can, isSuperAdmin, loadAdmin, type Role } from '../lib/auth.ts';
-import { validateConfig, withDefaults, type EventConfig } from '../lib/config.ts';
+import { newEventConfig, type EventConfig } from '../lib/config.ts';
+import { randomToken } from '../lib/crypto.ts';
 import {
   audit,
   auditStmt,
@@ -19,12 +20,15 @@ import {
   type EventRec,
 } from '../lib/db.ts';
 import { checkYouTube, facebookRescrape } from '../lib/external.ts';
-import { html, jsonScript, money, page, raw, type Raw } from '../lib/html.ts';
+import { html, jsonScript, page, raw } from '../lib/html.ts';
 import { cookie, htmlResponse, ipHash, isFormRequest, json, readJson, redirect, sameOrigin } from '../lib/http.ts';
 import { KIND_LABELS, renderMessage, type Audience, type MessageKind } from '../lib/messages.ts';
 import { messageContext, notifyArtist } from '../lib/notify.ts';
-import { canApprove, canArtistCorrect, formatLocal, formatShort, fromLocalInput, iso, phaseAt, toLocalInput } from '../lib/time.ts';
-import { CONTACT_LABELS, STATUS_LABELS, videoEmbed } from '../lib/ui.ts';
+import { RESERVED_EVENT_IDS } from '../lib/ids.ts';
+import { setupProblems } from '../lib/setup.ts';
+import { canApprove, canArtistCorrect, formatShort, isTimeZone, iso, offsetAt, phaseAt } from '../lib/time.ts';
+import { CONTACT_LABELS, promoBase, STATUS_LABELS, videoEmbed } from '../lib/ui.ts';
+import { openEventPage, prefixProblem, settingsPage, TIMEZONE_ERROR, timezoneList } from './admin-settings.ts';
 import { adminPage, back, csv, csvResponse, flashFrom, forbidden, formFields, localTime, type AdminCtx } from './admin-shared.ts';
 import { finalistsAdmin, judgePage, votesAdmin } from './admin-results.ts';
 
@@ -56,6 +60,7 @@ export async function adminRouter(app: App, segs: string[]): Promise<Response> {
   if (!sub) return can(admin, e.id, 'review') ? dashboard(a, e) : redirect(`/admin/e/${e.id}/judge`);
   if (sub === 'a' && segs[3]) return can(admin, e.id, 'review') ? artistAdmin(a, e, segs[3], segs[4]) : forbidden(a);
   if (sub === 'settings') return can(admin, e.id, 'settings') ? settingsPage(a, e) : forbidden(a);
+  if (sub === 'open') return can(admin, e.id, 'settings') ? openEventPage(a, e) : forbidden(a);
   if (sub === 'export') return can(admin, e.id, 'export') ? exportPage(a, e, segs[3]) : forbidden(a);
   if (sub === 'audit') return can(admin, e.id, 'review') ? auditPage(a, e) : forbidden(a);
   if (sub === 'promo') return can(admin, e.id, 'review') ? promoPage(a, e) : forbidden(a);
@@ -103,14 +108,16 @@ async function eventsIndex(a: AdminCtx): Promise<Response> {
 <ul class="list">${events.map((e) => html`<li><a href="/admin/e/${e.id}"><strong>${e.name}</strong></a> <span class="pill">${e.status}</span></li>`)}</ul>
 ${isSuperAdmin(a.admin) ? html`<details class="form-section"><summary>Create a new event</summary>
 <form method="post" action="/admin/api/e/_new/create" class="stack">
-<label>Event id (lowercase, e.g. davao-2028) <input name="id" required pattern="[a-z0-9-]{3,40}"></label>
-<label>Name <input name="name" required placeholder="Light The Mic Davao 2028"></label>
-<label>Short name <input name="short_name" required placeholder="Davao 2028"></label>
-<label>City <input name="city" required></label><label>Country <input name="country" required value="Philippines"></label>
-<label>Venue <input name="venue" required></label>
-<label>Registration number prefix <input name="id_prefix" required placeholder="LTM-DVO" pattern="[A-Z0-9-]{3,16}"></label>
-<label>Copy settings from <select name="copy_from">${events.map((e) => html`<option value="${e.id}">${e.name}</option>`)}</select></label>
-<p class="hint">The new event starts as a draft. Set its dates, prizes and links in Settings, then set status to Active.</p>
+<label>Event id (lowercase; used in the web address, e.g. city-2028) <input name="id" required pattern="[a-z0-9-]{3,40}"></label>
+<label>Name <input name="name" required placeholder="Light The Mic City 2028"></label>
+<label>Short name <input name="short_name" required placeholder="City 2028"></label>
+<label>City <input name="city" required></label><label>Country <input name="country" required></label>
+<label>Venue <input name="venue" placeholder="Can be added later"></label>
+<label>Time zone (for example Asia/Manila or America/New_York) <input name="timezone" list="timezones" placeholder="Region/City"></label>${timezoneList()}
+<label>Currency (3-letter code, for example PHP, USD or KES) <input name="currency" maxlength="3" pattern="[A-Za-z]{3}"></label>
+<label>Registration number prefix (different for every event) <input name="id_prefix" required placeholder="LTM-XYZ" pattern="[A-Z0-9-]{3,16}"></label>
+<label>Copy general settings from <select name="copy_from"><option value="">Nothing: start with blank settings</option>${events.map((e) => html`<option value="${e.id}">${e.name}</option>`)}</select></label>
+<p class="hint">Only the Facebook and Messenger links, voting methods, fraud checks and safeguarding note are copied. Dates, prizes, currency, ages, finalist numbers and rules are never copied: the new event is a draft, and it can open only after they are filled in. Promotional text and categories start with the standard Light The Mic wording.</p>
 <button class="btn btn-primary" type="submit">Create draft event</button></form></details>` : ''}`,
     flashFrom(a),
   );
@@ -168,7 +175,8 @@ async function dashboard(a: AdminCtx, e: EventRec): Promise<Response> {
     .all<Record<string, string | number | null>>();
 
   const c = e.config;
-  const off = e.utc_offset_minutes;
+  const off = e.zone;
+  const missing = setupProblems(e);
   const chip = (key: string, label: string, n?: number) =>
     html`<a class="chip${filter === key ? ' active' : ''}" href="/admin/e/${e.id}?f=${key}">${label}${n !== undefined ? html` <b>${n}</b>` : ''}</a>`;
 
@@ -186,6 +194,7 @@ async function dashboard(a: AdminCtx, e: EventRec): Promise<Response> {
   <span>Voting <b>${formatShort(c.voting_opens, off)} – ${formatShort(c.voting_closes, off)}</b></span>
   <span>Now: <b>${phaseAt(e.status, c, a.now)}</b></span>
 </div>
+${missing.length ? html`<div class="notice warn"><strong>This event is not fully set up, so it takes no registrations.</strong> Still needed: ${missing.join('; ')}. <a href="/admin/e/${e.id}/settings">Open Settings</a></div>` : ''}
 ${!c.facebook_page_url || !c.messenger_url ? html`<div class="notice warn">The official Facebook page and Messenger links are not set yet. <a href="/admin/e/${e.id}/settings">Add them in Settings</a> so they appear on every page and message.</div>` : ''}
 <div class="chips">
   ${chip('review', 'Needs review', (cnt.submitted || 0) + (cnt.resubmitted || 0))}
@@ -304,7 +313,7 @@ ${minor ? html`<div class="notice warn safeguarding"><strong>Safeguarding</stron
   <form method="post" action="/admin/e/${e.id}/a/${r.id}/approve"><button class="btn btn-primary btn-xl" ${blockers.length ? raw('disabled') : ''} data-confirm="Approve ${r.stage_name}? Their public voting page goes live immediately.">Approve</button></form>
   <form method="post" action="/admin/e/${e.id}/a/${r.id}/correction" class="stack">
     <label>Request correction: what should the artist change?<textarea name="message" required rows="3">${r.status === 'needs_correction' ? r.status_message || '' : ''}</textarea></label>
-    ${!correctionOpen ? html`<p class="hint warn">The correction deadline (${formatShort(c.correction_closes, e.utc_offset_minutes)}) has passed. The artist cannot edit online.</p>` : ''}
+    ${!correctionOpen ? html`<p class="hint warn">The correction deadline (${formatShort(c.correction_closes, e.zone)}) has passed. The artist cannot edit online.</p>` : ''}
     <button class="btn btn-outline" ${['approved', 'withdrawn'].includes(r.status) ? raw('disabled') : ''}>Request correction</button>
   </form>
   <form method="post" action="/admin/e/${e.id}/a/${r.id}/reject" class="stack">
@@ -383,19 +392,8 @@ ${minor ? html`<div class="notice warn safeguarding"><strong>Safeguarding</stron
 }
 
 async function adminPromoData(a: AdminCtx, e: EventRec, r: ArtistRow) {
-  const off = e.utc_offset_minutes;
-  const grand = e.prizes[0];
   return {
-    eventName: e.name,
-    shortName: e.short_name,
-    city: e.city,
-    dateLine: formatLocal(e.starts_at, off, e.config.timezone_label),
-    venue: e.venue,
-    grandPrize: grand ? money(grand.amount, grand.currency) : '',
-    totalPrizes: money(e.prizes.reduce((s, p) => s + p.amount, 0)),
-    votingLine: `Vote daily ${formatShort(e.config.voting_opens, off)} – ${formatShort(e.config.voting_closes, off)} ${e.config.timezone_label}`,
-    registerLine: '',
-    recruitmentUrl: e.config.recruitment_url,
+    ...promoBase(a.env, e, 'Vote daily'),
     artist: { stageName: r.stage_name, category: r.category, photoUrl: `/media/photo/${r.id}`, voteUrl: publicArtistUrl(a.env, e.id, r.slug), slug: r.slug },
   };
 }
@@ -565,20 +563,28 @@ async function adminApi(a: AdminCtx, segs: string[]): Promise<Response> {
     if (!isSuperAdmin(a.admin)) return forbidden(a);
     const f = await formFields(a.req);
     const id = f('id');
-    if (!/^[a-z0-9-]{3,40}$/.test(id)) return redirect(back('/admin', undefined, 'Invalid event id.'));
+    if (!/^[a-z0-9-]{3,40}$/.test(id) || RESERVED_EVENT_IDS.has(id)) return redirect(back('/admin', undefined, 'Invalid event id.'));
     if (await getEvent(db, id)) return redirect(back('/admin', undefined, 'That event id already exists.'));
+    const prefix = f('id_prefix').toUpperCase();
+    const timezone = f('timezone');
+    const currency = f('currency').toUpperCase();
+    const problem = !f('name') || !f('short_name') ? 'Please give the event a name and a short name.'
+      : timezone && !isTimeZone(timezone) ? TIMEZONE_ERROR
+      : currency && !/^[A-Z]{3}$/.test(currency) ? 'Currency must be a 3-letter code such as PHP, USD or KES.'
+      : await prefixProblem(a, id, prefix);
+    if (problem) return redirect(back('/admin', undefined, problem));
+    // Copies only how the ministry works (newEventConfig). What an event offers (dates, prizes, rules…) always starts empty.
     const src = await getEvent(db, f('copy_from'));
     const t = iso(a.now);
-    const cfg: EventConfig = withDefaults({ ...(src?.config || {}), facebook_page_url: src?.config.facebook_page_url || '', messenger_url: src?.config.messenger_url || '' });
+    const cfg: EventConfig = { ...newEventConfig(src?.config ?? null), currency, settings_version: randomToken(9) };
     await db.batch([
       db.prepare(
         `INSERT INTO events (id, name, short_name, city, country, venue, starts_at, timezone, utc_offset_minutes, status, id_prefix, reg_seq, config, created_at, updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?,'draft',?,0,?,?,?)`,
-      ).bind(id, f('name'), f('short_name'), f('city'), f('country'), f('venue'), src?.starts_at || t, src?.timezone || 'Asia/Manila', src?.utc_offset_minutes ?? 480, f('id_prefix').toUpperCase(), JSON.stringify(cfg), t, t),
-      ...(src?.prizes || []).map((p) => db.prepare('INSERT INTO prizes (event_id, rank, label, amount, currency) VALUES (?,?,?,?,?)').bind(id, p.rank, p.label, p.amount, p.currency)),
-      auditStmt(db, { eventId: id, actor: a.admin.email, action: 'event.create', entity: 'event', entityId: id, detail: { copyFrom: src?.id || null } }, a.now),
+         VALUES (?,?,?,?,?,?,'',?,?,'draft',?,0,?,?,?)`,
+      ).bind(id, f('name'), f('short_name'), f('city'), f('country'), f('venue'), timezone, timezone ? offsetAt(a.now, timezone) : 0, prefix, JSON.stringify(cfg), t, t),
+      auditStmt(db, { eventId: id, actor: a.admin.email, action: 'event.create', entity: 'event', entityId: id, detail: { generalSettingsFrom: src?.id || null } }, a.now),
     ]);
-    return redirect(`/admin/e/${id}/settings?ok=${encodeURIComponent('Draft event created. Configure it below.')}`);
+    return redirect(`/admin/e/${id}/settings?ok=${encodeURIComponent('Draft event created. Its dates, prizes, ages, finalists and rules are empty: fill them in below.')}`);
   }
 
   const [eventId, kind, artistId, op] = segs;
@@ -613,148 +619,6 @@ async function adminApi(a: AdminCtx, segs: string[]): Promise<Response> {
     return json({ ok: true });
   }
   return json({ error: 'Unknown operation' }, 404);
-}
-
-// ---------- Settings ----------
-
-async function settingsPage(a: AdminCtx, e: EventRec): Promise<Response> {
-  const db = a.env.DB;
-  const off = e.utc_offset_minutes;
-  const c = e.config;
-  if (a.req.method === 'POST') {
-    const f = await formFields(a.req);
-    const num = (k: string, d: number) => {
-      const n = Number(f(k));
-      return Number.isFinite(n) && f(k) !== '' ? n : d;
-    };
-    const bool = (k: string) => f(k) === 'on';
-    const sched = (k: string, required = true) => {
-      const v = f(k);
-      if (!v) return required ? '' : null;
-      return fromLocalInput(v, off) || '';
-    };
-    const next: EventConfig = withDefaults({
-      ...c,
-      facebook_page_url: f('facebook_page_url'),
-      messenger_url: f('messenger_url'),
-      page_inbox_url: f('page_inbox_url'),
-      recruitment_url: f('recruitment_url') || c.recruitment_url,
-      registration_opens: sched('registration_opens', false),
-      registration_closes: sched('registration_closes'),
-      correction_closes: sched('correction_closes'),
-      voting_opens: sched('voting_opens'),
-      voting_closes: sched('voting_closes'),
-      timezone_label: f('timezone_label') || c.timezone_label,
-      age_reference_date: /^\d{4}-\d{2}-\d{2}$/.test(f('age_reference_date')) ? f('age_reference_date') : c.age_reference_date,
-      min_age: num('min_age', c.min_age),
-      max_age: num('max_age', c.max_age),
-      group_max_members: num('group_max_members', c.group_max_members),
-      video_max_minutes: num('video_max_minutes', c.video_max_minutes),
-      categories: f('categories').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 30),
-      public_finalists: num('public_finalists', c.public_finalists),
-      judge_finalists: num('judge_finalists', c.judge_finalists),
-      late_approval_joins_voting: bool('late_approval_joins_voting'),
-      show_public_counts: bool('show_public_counts'),
-      email_voting_enabled: bool('email_voting_enabled'),
-      facebook_voting_enabled: bool('facebook_voting_enabled'),
-      sms_fallback_enabled: false,
-      require_distinct_confirmer: bool('require_distinct_confirmer'),
-      ip_votes_per_hour_flag: num('ip_votes_per_hour_flag', c.ip_votes_per_hour_flag),
-      device_voters_flag: num('device_voters_flag', c.device_voters_flag),
-      consent_version: f('consent_version') || c.consent_version,
-      safeguarding_note: f('safeguarding_note') || c.safeguarding_note,
-    });
-    const errors = validateConfig(next);
-    const startsAt = fromLocalInput(f('starts_at'), off);
-    if (!startsAt) errors.push('Live event date/time is invalid.');
-    const status = ['draft', 'active', 'archived'].includes(f('status')) ? f('status') : e.status;
-    if (e.results_locked_at && (next.voting_closes !== c.voting_closes || next.voting_opens !== c.voting_opens)) errors.push('Voting times cannot change after results are locked.');
-    const prizeStmts = [];
-    for (let i = 1; i <= 5; i++) {
-      const label = f(`prize_label_${i}`);
-      const amount = Number(f(`prize_amount_${i}`).replace(/[^\d]/g, ''));
-      if (label && amount > 0) prizeStmts.push({ rank: i, label: label.slice(0, 40), amount });
-    }
-    if (!prizeStmts.length) errors.push('At least one prize is required.');
-    if (errors.length) return adminPage(a, e, 'Settings', settingsForm(a, e, next), { error: errors.join(' ') });
-    const t = iso(a.now);
-    await db.batch([
-      db.prepare('UPDATE events SET name = ?, short_name = ?, venue = ?, city = ?, starts_at = ?, status = ?, config = ?, updated_at = ? WHERE id = ?').bind(
-        f('name') || e.name, f('short_name') || e.short_name, f('venue') || e.venue, f('city') || e.city, startsAt, status, JSON.stringify(next), t, e.id,
-      ),
-      db.prepare('DELETE FROM prizes WHERE event_id = ?').bind(e.id),
-      ...prizeStmts.map((p) => db.prepare("INSERT INTO prizes (event_id, rank, label, amount, currency) VALUES (?,?,?,?,'PHP')").bind(e.id, p.rank, p.label, p.amount)),
-      auditStmt(db, { eventId: e.id, actor: a.admin.email, action: 'event.settings', entity: 'event', entityId: e.id, detail: { before: c, after: next, prizes: prizeStmts, status } }, a.now),
-    ]);
-    return redirect(`/admin/e/${e.id}/settings?ok=${encodeURIComponent('Settings saved.')}`);
-  }
-  return adminPage(a, e, 'Settings', settingsForm(a, e, c), flashFrom(a));
-}
-
-function settingsForm(a: AdminCtx, e: EventRec, c: EventConfig): Raw {
-  const off = e.utc_offset_minutes;
-  const dt = (k: keyof EventConfig, label: string, required = true) =>
-    html`<label>${label}<input type="datetime-local" name="${k}" value="${toLocalInput(c[k] as string | null, off)}" ${required ? raw('required') : ''}></label>`;
-  const cb = (k: keyof EventConfig, label: string) => html`<label class="check-row"><input type="checkbox" name="${k}" ${c[k] ? raw('checked') : ''}><span>${label}</span></label>`;
-  const n = (k: keyof EventConfig, label: string) => html`<label>${label}<input type="number" name="${k}" value="${String(c[k])}" min="0"></label>`;
-  const prizes = [1, 2, 3, 4, 5].map((i) => {
-    const p = e.prizes.find((x) => x.rank === i);
-    return html`<div class="form-grid two"><label>Prize ${i} label<input name="prize_label_${i}" value="${p?.label || ''}"></label><label>Amount (PHP)<input name="prize_amount_${i}" inputmode="numeric" value="${p ? String(p.amount) : ''}"></label></div>`;
-  });
-  return html`<h1>${e.name}: Settings</h1>
-<form method="post" class="settings stack">
-<fieldset class="form-section"><legend>Facebook &amp; Messenger</legend>
-  <p class="hint">Shown on registration confirmations, artist pages, the recruitment page and every message template. Following the page is encouraged but never required.</p>
-  <label>Official Facebook page URL<input name="facebook_page_url" type="url" value="${c.facebook_page_url}" placeholder="https://www.facebook.com/lightthemic"></label>
-  <label>Messenger URL<input name="messenger_url" type="url" value="${c.messenger_url}" placeholder="https://m.me/lightthemic"></label>
-  <label>Page inbox URL (for admins)<input name="page_inbox_url" type="url" value="${c.page_inbox_url}"></label>
-  <label>Recruitment page URL<input name="recruitment_url" type="url" value="${c.recruitment_url}"></label>
-</fieldset>
-<fieldset class="form-section"><legend>Event</legend>
-  <label>Name<input name="name" value="${e.name}" required></label>
-  <label>Short name<input name="short_name" value="${e.short_name}" required></label>
-  <label>City<input name="city" value="${e.city}" required></label>
-  <label>Venue<input name="venue" value="${e.venue}" required></label>
-  <label>Live event (local time)<input type="datetime-local" name="starts_at" value="${toLocalInput(e.starts_at, off)}" required></label>
-  <label>Status<select name="status">${['draft', 'active', 'archived'].map((s) => html`<option ${s === e.status ? raw('selected') : ''}>${s}</option>`)}</select></label>
-</fieldset>
-<fieldset class="form-section"><legend>Schedule (local time, ${c.timezone_label})</legend>
-  <p class="hint">Registration and voting open and close automatically at these times.</p>
-  ${dt('registration_opens', 'Registration opens (blank = open now)', false)}
-  ${dt('registration_closes', 'Registration & video links close')}
-  ${dt('correction_closes', 'Artist corrections close')}
-  ${dt('voting_opens', 'Public voting opens')}
-  ${dt('voting_closes', 'Public voting closes')}
-  <label>Time zone label<input name="timezone_label" value="${c.timezone_label}"></label>
-</fieldset>
-<fieldset class="form-section"><legend>Eligibility &amp; videos</legend>
-  <label>Ages are calculated on<input type="date" name="age_reference_date" value="${c.age_reference_date}"></label>
-  ${n('min_age', 'Minimum age')}${n('max_age', 'Maximum age')}
-  ${n('group_max_members', 'Maximum group size (performers)')}${n('video_max_minutes', 'Maximum video length (minutes)')}
-  <label>Categories (one per line)<textarea name="categories" rows="6">${c.categories.join('\n')}</textarea></label>
-</fieldset>
-<fieldset class="form-section"><legend>Voting</legend>
-  ${cb('email_voting_enabled', 'Verified email voting')}
-  ${cb('facebook_voting_enabled', 'Facebook Login voting (requires Meta app credentials)')}
-  <p class="hint">SMS verification is disabled.</p>
-  ${cb('show_public_counts', 'Show vote counts publicly')}
-  ${n('ip_votes_per_hour_flag', 'Hold for review: votes per network per hour')}
-  ${n('device_voters_flag', 'Hold for review: distinct voters on one device')}
-  <p class="hint">Policy: one verified vote per voter per ${c.timezone_label} calendar day across the whole competition.</p>
-</fieldset>
-<fieldset class="form-section"><legend>Finalists</legend>
-  ${n('public_finalists', 'Finalists chosen by public vote')}${n('judge_finalists', 'Finalists chosen by judges')}
-  ${cb('require_distinct_confirmer', 'Finalists must be confirmed by a different admin than the one who proposed them')}
-  ${cb('late_approval_joins_voting', 'Allow approvals after voting begins (off = no contestant may join after voting begins)')}
-  <p class="hint">Ties at the public-vote cut-off are resolved by the ministry judging panel.</p>
-</fieldset>
-<fieldset class="form-section"><legend>Prizes</legend>${prizes}</fieldset>
-<fieldset class="form-section"><legend>Safeguarding &amp; consent</legend>
-  <label>Safeguarding note (shown to admins for under-18 participants)<textarea name="safeguarding_note" rows="4">${c.safeguarding_note}</textarea></label>
-  <label>Consent text version<input name="consent_version" value="${c.consent_version}"></label>
-</fieldset>
-<button class="btn btn-primary btn-xl" type="submit">Save settings</button>
-</form>`;
 }
 
 // ---------- Users & roles ----------
@@ -896,30 +760,18 @@ ${r.results.map((x) => html`<tr><td>${localTime(e, x.created_at)}</td><td>${x.ac
 // ---------- Recruitment promo generator ----------
 
 async function promoPage(a: AdminCtx, e: EventRec): Promise<Response> {
-  const off = e.utc_offset_minutes;
-  const grand = e.prizes[0];
-  const data = {
-    eventName: e.name,
-    shortName: e.short_name,
-    city: e.city,
-    dateLine: formatLocal(e.starts_at, off, e.config.timezone_label),
-    venue: e.venue,
-    grandPrize: grand ? money(grand.amount, grand.currency) : '',
-    totalPrizes: money(e.prizes.reduce((s, p) => s + p.amount, 0)),
-    prizes: e.prizes.map((p) => ({ label: p.label, amount: money(p.amount, p.currency) })),
-    votingLine: `Public voting ${formatShort(e.config.voting_opens, off)} – ${formatShort(e.config.voting_closes, off)} ${e.config.timezone_label}`,
-    registerLine: `Register by ${formatShort(e.config.registration_closes, off)} ${e.config.timezone_label}`,
-    recruitmentUrl: e.config.recruitment_url,
-    ages: `${e.config.min_age}–${e.config.max_age}`,
-    finalistsLine: `${e.config.public_finalists + e.config.judge_finalists} finalists perform live`,
-    artist: null,
-  };
+  const missing = setupProblems(e);
+  if (missing.length) {
+    return adminPage(a, e, 'Promotional materials', html`<h1>Recruitment graphics</h1>
+<div class="notice warn">Graphics are available once the event is set up. Still needed: ${missing.join('; ')}. <a href="/admin/e/${e.id}/settings">Open Settings</a></div>`);
+  }
+  const data = { ...promoBase(a.env, e, 'Public voting'), artist: null };
   return adminPage(
     a,
     e,
     'Promotional materials',
     html`<h1>Recruitment graphics</h1>
-<p class="hint">Generated from this event's settings (dates, venue, prizes) with a QR code to <b>${e.config.recruitment_url}</b>. Every QR code is decoded and verified before download. Test-scan one with a phone before printing.</p>
+<p class="hint">Generated from this event's settings (dates, venue, prizes) with a QR code to <b>${data.recruitmentUrl}</b>. Every QR code is decoded and verified before download. Test-scan one with a phone before printing.</p>
 <label>Background photo (optional)<input type="file" accept="image/*" data-promo-bg></label>
 <div class="promo-buttons">
   <button class="btn btn-primary" type="button" data-promo="recruit-post">Facebook post 1080×1350</button>

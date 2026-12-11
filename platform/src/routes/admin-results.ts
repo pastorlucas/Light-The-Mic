@@ -87,7 +87,7 @@ export async function votesAdmin(a: AdminCtx, e: EventRec): Promise<Response> {
   const pendingTotal = totals.results.reduce((s, r) => s + Number(r.pending), 0);
 
   const body = html`<h1>Votes</h1>
-<p>${phaseAt(e.status, e.config, a.now) === 'voting' ? 'Voting is open' : 'Voting is not open'} · ${formatLocal(e.config.voting_opens, e.utc_offset_minutes, e.config.timezone_label)} – ${formatLocal(e.config.voting_closes, e.utc_offset_minutes, e.config.timezone_label)}</p>
+<p>${phaseAt(e.status, e.config, a.now) === 'voting' ? 'Voting is open' : 'Voting is not open'} · ${formatLocal(e.config.voting_opens, e.zone, e.config.timezone_label)} – ${formatLocal(e.config.voting_closes, e.zone, e.config.timezone_label)}</p>
 <div class="kpis">
   <div><b>${totals.results.reduce((s, r) => s + Number(r.counted), 0)}</b><span>Counted</span></div>
   <div><b>${pendingTotal}</b><span>Held for review</span></div>
@@ -296,7 +296,7 @@ export async function finalistsAdmin(a: AdminCtx, e: EventRec): Promise<Response
       'Finalists',
       html`<h1>Finalist selection</h1>
 <ol class="steps-list">
-  <li><b>Voting closes</b> ${formatLocal(c.voting_closes, e.utc_offset_minutes, c.timezone_label)} ${phase === 'closed' ? '✔' : ''}</li>
+  <li><b>Voting closes</b> ${formatLocal(c.voting_closes, e.zone, c.timezone_label)} ${phase === 'closed' ? '✔' : ''}</li>
   <li><b>Review held votes</b>: ${pending?.n || 0} remaining ${pending?.n ? html`(<a href="/admin/e/${e.id}/votes">review</a>)` : '✔'}</li>
   <li><b>Lock results</b> (top ${c.public_finalists} by verified votes are public-vote finalists; ties go to the judging panel)</li>
   <li><b>Judges</b> each submit their ${c.judge_finalists} picks, considering public votes</li>
@@ -360,7 +360,7 @@ ${!e.finalists_published_at
 <p><b>Public-vote finalists:</b> ${pub.clear.map(name).join(', ') || '—'}</p>
 ${pub.tied.length
   ? html`<fieldset><legend>Judging panel tie-break: choose ${pub.tiedSlots}</legend>${pub.tied.map((id) => html`<label class="check-row"><input type="checkbox" name="tie_id" value="${id}" ${suggestedTie.has(id) ? raw('checked') : ''}><span>${name(id)} (${byId.get(id)?.votes} votes)</span></label>`)}
-  <label>How the panel resolved the tie<input name="note" required placeholder="e.g. Panel of 3 judges voted 2–1 on Jan 22"></label></fieldset>`
+  <label>How the panel resolved the tie<input name="note" required placeholder="e.g. Panel of 3 judges voted 2–1 after voting closed"></label></fieldset>`
   : ''}
 <fieldset><legend>Judge-selected finalists: choose ${c.judge_finalists}</legend>
 ${judgeCandidates.map((r) => html`<label class="check-row"><input type="checkbox" name="judge_id" value="${r.artistId}" ${suggestedJudge.has(r.artistId) ? raw('checked') : ''}><span>${r.stageName}: ${r.votes} votes${agg.find((x) => x.artistId === r.artistId) ? `, ${agg.find((x) => x.artistId === r.artistId)?.points} judge pts` : ''}</span></label>`)}
@@ -416,7 +416,7 @@ export async function judgePage(a: AdminCtx, e: EventRec): Promise<Response> {
       a,
       e,
       'Judging',
-      html`<h1>Judging</h1><p>Judging opens after public voting closes (${formatLocal(c.voting_closes, e.utc_offset_minutes, c.timezone_label)}) and the results are locked. You can preview the approved performances now.</p>
+      html`<h1>Judging</h1><p>Judging opens after public voting closes (${formatLocal(c.voting_closes, e.zone, c.timezone_label)}) and the results are locked. You can preview the approved performances now.</p>
 <ul class="list">${approved.results.map((x) => html`<li><a href="/${e.id}/${x.slug}" target="_blank">${x.stage_name}</a> · ${x.category} · <a href="${x.video_url}" target="_blank" rel="noopener">video ↗</a></li>`)}</ul>`,
       flashFrom(a),
     );

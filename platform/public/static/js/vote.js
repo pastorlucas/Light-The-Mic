@@ -51,7 +51,7 @@
     if (me && me.votedToday) {
       btn.disabled = true;
       btn.textContent = 'You voted today ✔';
-      setStatus('Today you voted for ' + me.votedToday.stageName + '. You can vote again after midnight (Philippine time).', 'success');
+      setStatus('Today you voted for ' + me.votedToday.stageName + '. You can vote again after midnight' + (me.timezoneLabel ? ' (' + me.timezoneLabel + ')' : '') + '.', 'success');
     }
   }
 

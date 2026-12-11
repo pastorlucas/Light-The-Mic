@@ -1,5 +1,6 @@
 // Participant communication templates (Messenger copy-and-paste and email).
 // Facebook Messenger is the preferred channel; email is sent automatically when an address exists.
+import { numberWord } from './config.ts';
 
 export type MessageKind =
   | 'received'
@@ -29,6 +30,7 @@ export interface MessageContext {
   minorName: string;
   messengerUrl: string;
   facebookPageUrl: string;
+  finalistCount: number;
 }
 
 export interface RenderedMessage {
@@ -133,7 +135,7 @@ export function renderMessage(kind: MessageKind, audience: Audience, c: MessageC
       return {
         subject: `${c.eventName}: ${c.stageName} is a FINALIST! 🏆`,
         body:
-          `${hi} Congratulations! ${g ? `${c.minorName} (${c.stageName}) has` : `${c.stageName} has`} been selected as one of the five finalists of the ${c.eventName} artist competition! 🏆\n\n` +
+          `${hi} Congratulations! ${g ? `${c.minorName} (${c.stageName}) has` : `${c.stageName} has`} been selected as ${c.finalistCount === 1 ? 'the finalist' : `one of the ${numberWord(c.finalistCount)} finalists`} of the ${c.eventName} artist competition! 🏆\n\n` +
           `The live competition is on ${c.eventDateLine} at ${c.venue}. Our team will contact ${g ? 'you both' : 'you'} on Messenger with rehearsal details, ` +
           `performance requirements and next steps.${g ? ' A parent/guardian must accompany the finalist.' : ''}\n\n` +
           `Please reply to confirm ${g ? 'that they can' : 'you can'} perform.` +

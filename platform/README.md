@@ -14,6 +14,29 @@ A reusable, multi-event system for Light The Mic artist competitions. It handles
 
 The platform runs on **Cloudflare Workers + D1 + R2** at `vote.lightthemic.com`. The static site (GitHub Pages) stays as it is. The repo-root `_config.yml` keeps this folder off the website.
 
+## Events in any city or country
+
+Everything an event offers is stored with that event and edited in Admin, then Settings. No code change or deployment is needed for a new city.
+
+| Per event | Notes |
+|---|---|
+| Name, city, country, venue, registration prefix | The prefix must be different for every event, and is fixed after the first registration |
+| Time zone (`Region/City` name) and all dates | Times are entered and shown on the event's own clock, including daylight saving time. The voting day resets at the event's own midnight |
+| Currency and prizes | Up to five prizes, whole amounts |
+| Ages, age date, other requirement, group size, video length, categories | |
+| Finalist numbers (public and judges) | |
+| Rules | Shown at `/<event>/rules` and linked from the registration form |
+| Promotional text, recruitment link, Facebook and Messenger links | |
+| Listed on the home page or not | Leave off for private tests |
+
+**Creating an event:** Admin, then Create a new event. It starts as a draft with empty dates, prizes, currency, ages, finalist numbers and rules. Only general settings can be copied from another event (`COPYABLE_SETTINGS` in `src/lib/config.ts`).
+
+**Opening an event:** choosing `active` in Settings saves and then shows a review page with everything the public will see. The event opens only after an administrator confirms there, and only when nothing is missing (`setupProblems()` in `src/lib/setup.ts`). An incomplete event takes no registrations, whatever its status.
+
+**Outdated tabs:** every save changes the event's `settings_version`. A form opened before the latest save is refused and nothing is stored, but what was typed stays on screen.
+
+**For developers:** use `e.zone` for local times and `money(amount, currency)` for amounts. `DEFAULT_CONFIG` must never hold one city's details: a test checks this.
+
 ## Schedule (CDO 2027, Philippine time; all values editable in admin Settings)
 
 | When | What happens automatically |
@@ -87,6 +110,16 @@ To test on a phone over your Wi-Fi, run `npx wrangler dev --ip 0.0.0.0` and open
   - the judging-panel tie-break
   - CSV export and audit log
 
+- `events.test.ts` runs several events side by side (Kenya in KES, the United States in USD with daylight saving time, and CDO 2027):
+  - CDO 2027's stored dates, prizes and draft status are unchanged
+  - a new event inherits no dates, prizes or rules, and its public pages show no CDO details
+  - an incomplete event can't open or take registrations; opening needs the review page
+  - saves from outdated tabs are refused, also when two arrive at the same moment
+  - a refused save keeps everything that was typed
+  - voting days follow each event's own midnight, also when the clocks change
+  - registration prefixes are unique
+  - the home page never shows unlisted events
+
 ## Credentials and accounts still needed (all free tiers; nothing purchased)
 
 | Item | Needed for | Where it goes |
@@ -129,7 +162,7 @@ In every other case the Worker runs as production, including a deploy that forgo
 - Photos are served only for published artists or through the artist's private status link.
 - Only a hash of each status link is stored, and admins can regenerate links.
 - Voting:
-  - Turnstile, rate limits, one vote per verified voter per Manila day (enforced by a database constraint).
+  - Turnstile, rate limits, one vote per verified voter per local day of the event (enforced by a database constraint).
   - Suspicious votes are held for human review.
   - Results cannot be locked while held votes remain.
 - Registration protection:
