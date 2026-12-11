@@ -8,7 +8,7 @@
     "node": ">=23.6"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=1 test/unit.test.ts test/integration.test.ts test/events.test.ts",
+    "test": "node --test --test-concurrency=1 test/unit.test.ts test/integration.test.ts test/events.test.ts test/security-check.test.ts",
     "vendor": "node scripts/vendor.mjs",
     "dev": "npm run vendor && wrangler dev --port 8787",
     "db:migrate:local": "wrangler d1 migrations apply ltm-platform --local",

@@ -85,9 +85,32 @@
     }
   }
 
+  /* Security check (Cloudflare Turnstile). Each token works once, even when the server then refuses the form,
+     but the widget keeps showing "Success!". So every attempt waits for a token that was not sent before, and
+     asks for a new one afterwards. That includes successful attempts, because the Back button can bring this page
+     back exactly as it was. Nothing else in the form is touched. */
+  function securityToken(form, status) {
+    return new Promise(function (resolve) {
+      var tries = 0;
+      (function wait() {
+        var input = form.querySelector('[name="cf-turnstile-response"]');
+        var token = input ? input.value : '';
+        if (token && token !== form.ltmUsedToken) { resolve(token); return; }
+        if (tries++ >= 100) { resolve(''); return; } // about 20 seconds
+        status.textContent = 'Waiting for the security check. If it shows a box, please tick it.';
+        setTimeout(wait, 200);
+      })();
+    });
+  }
+
+  function renewSecurityCheck() {
+    try { if (window.turnstile) window.turnstile.reset(); } catch (e) { /* the next attempt waits for a token anyway */ }
+  }
+
   async function onAjaxSubmit(ev) {
     ev.preventDefault();
     var form = ev.currentTarget;
+    if (form.ltmBusy) return; // a double tap must not send the form (and its token) twice
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
     var status = form.querySelector('[data-form-status]') || document.createElement('p');
     var btn = form.querySelector('[data-submit]');
@@ -97,19 +120,30 @@
       form.reportValidity();
       return;
     }
-    var fd = new FormData(form);
-    var photo = fd.get('photo');
-    if (photo && typeof photo === 'object' && photo.size) {
-      status.textContent = 'Preparing your photo…';
-      try {
-        var resized = await resizeImage(photo, 1080, 0.85);
-        fd.set('photo', resized, 'photo.jpg');
-      } catch (e) { /* send the original; the server validates it */ }
-    }
+    form.ltmBusy = true;
     if (btn) { btn.disabled = true; btn.dataset.text = btn.dataset.text || btn.textContent; btn.textContent = 'Sending…'; }
     status.dataset.state = '';
-    status.textContent = 'Sending…';
+    var protectedForm = !!form.querySelector('.cf-turnstile');
     try {
+      var fd = new FormData(form);
+      var photo = fd.get('photo');
+      if (photo && typeof photo === 'object' && photo.size) {
+        status.textContent = 'Preparing your photo…';
+        try {
+          var resized = await resizeImage(photo, 1080, 0.85);
+          fd.set('photo', resized, 'photo.jpg');
+        } catch (e) { /* send the original; the server validates it */ }
+      }
+      if (protectedForm) {
+        var token = await securityToken(form, status);
+        if (!token) {
+          showErrors(form, { error: 'The security check did not finish. Your details are still here. Please complete the security check, then try again.' }, status);
+          return;
+        }
+        form.ltmUsedToken = token;
+        fd.set('cf-turnstile-response', token);
+      }
+      status.textContent = 'Sending…';
       var res = await fetch(form.action, { method: 'POST', body: fd, credentials: 'same-origin' });
       var data = {};
       try { data = await res.json(); } catch (e) { data = {}; }
@@ -125,7 +159,9 @@
       status.dataset.state = 'error';
       status.textContent = 'Network problem. Please check your connection and try again.';
     } finally {
+      form.ltmBusy = false;
       if (btn) { btn.disabled = false; btn.textContent = btn.dataset.text; }
+      if (protectedForm) renewSecurityCheck();
     }
   }
 

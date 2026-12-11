@@ -2,7 +2,19 @@
 
 Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEPLOYMENT.md` holds the full production checklist and its progress table.
 
-**`vote.lightthemic.com` is live (deployed 2026-12-10). The event is in draft: registration and voting are closed, and Facebook voting is off.** Opening any of them needs Darren's explicit approval. The data deletion page, the email and privacy fixes and the new email sender are deployed. **Written but not deployed:** event settings for any city (section 5, item 00). Next: deploy that with approval, then finish the full test with the temporary event `test-r7k2m9`. The live website and the 500 Peso Challenge have not been changed.
+**`vote.lightthemic.com` is live (deployed 2026-12-10). The event is in draft: registration and voting are closed, and Facebook voting is off.** Opening any of them needs Darren's explicit approval. The data deletion page, the email and privacy fixes and the new email sender are deployed. Event settings for any city are deployed too (section 5, item 00). **Priority now: open CDO 2027 registration.** Order: full live test with `test-r7k2m9`, return it to draft, build the data deletion tool, publish the CDO rules and recruitment page, then open CDO with Darren's final approval.
+
+**Postponed, not abandoned (Darren, 2026-12-10). Keep all existing code for these:**
+- Facebook Login voting. **Must be ready before voting opens on January 11, 2027.**
+- Facebook sharing previews (Meta refuses `vote.lightthemic.com`; section 5, item 0).
+- Personalized artist posters.
+- Automated artist recruitment.
+
+**Guardian consent (Darren, 2026-12-10):** keep the existing system for artists under 18. Do not redesign it now.
+
+**Launch focus (Darren, 2026-12-10):** no further development before CDO registration opens, unless a launch-blocking problem is found.
+
+**Live test with `test-r7k2m9` (reported by Darren, 2026-12-10):** adult registration, confirmation email, sender and private status link passed. Guardian consent, approval and email voting still to be reported. The live website and the 500 Peso Challenge have not been changed.
 
 ---
 
@@ -127,7 +139,13 @@ The AUD tag and team domain identify the admin sign-in application. They are not
 
 ## 5. Outstanding issues
 
-00. **Event settings for any city (approved by Darren to build, 2026-12-10). Written, NOT deployed.** Committed and pushed as `af718e7`. All 63 tests and the type check passed (run by Darren, 2026-12-10).
+000. **Registration security check fix (2026-12-10). Written, NOT deployed; needs Darren's approval.** In the live test, resubmitting the form always failed with "Please complete the security check and try again", although Turnstile showed "Success!".
+   - **Cause:** a Turnstile token works once, and the server uses it up even when it then refuses the form. The page never asked for a new token, so every later attempt sent the used one.
+   - **Fix** (`public/static/js/common.js`, shared by every event): each attempt waits for an unused token, and the check is renewed after every attempt. Entries and the photo stay in the form. A double tap sends once. The server check is unchanged and still required. In `vote.js`, a lost connection no longer leaves the voting button stuck.
+   - **Tests:** `test/security-check.test.ts` runs the real script against the real Worker with single-use tokens. It does not test Cloudflare's own widget: repeat the live test after deploying.
+   - **Adult approval email not received:** under investigation. The code path is covered by a test; the live delivery record is needed.
+
+00. **Event settings for any city (approved by Darren to build, 2026-12-10). DEPLOYED from `b6e3409`; all live checks passed (reported by Darren).** Committed and pushed as `af718e7`. All 63 tests and the type check passed (run by Darren, 2026-12-10).
    - **Why:** the temporary event `test-r7k2m9` was active but showed CDO's Jan 11, 2027 deadline and prizes.
    - **Cause, from the code:** nothing on the registration page was hardcoded. Creating an event copied every CDO setting, including dates and prizes. A save stores the status, dates and prizes together, so the save that opened the event contained CDO's values. The live audit records (read 2026-12-10) show four saves of `test-r7k2m9`, and every one contained CDO's dates and prizes. So different values were never stored: an outdated tab did **not** overwrite them, and they were not saved to CDO by mistake (CDO has one save, which only added the Facebook and Messenger links). Why they were missing from the saves is not known. Refused saves leave no record, and the old form then put the stored prizes and event date back, which is one possible reason.
    - **The six fixes:**

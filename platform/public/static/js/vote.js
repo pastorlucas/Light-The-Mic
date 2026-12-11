@@ -19,7 +19,13 @@
   }
 
   async function post(url, body) {
-    var res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    var res;
+    try {
+      res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    } catch (e) {
+      // Report it like any other failure, so the button works again and the security check is renewed.
+      return { ok: false, status: 0, data: { error: 'Network problem. Please check your connection and try again.' } };
+    }
     var data = {};
     try { data = await res.json(); } catch (e) { data = {}; }
     return { ok: res.ok, status: res.status, data: data };
