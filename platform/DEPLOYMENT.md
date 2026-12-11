@@ -27,7 +27,7 @@
 | 12. Email and Facebook fixes, and the `/data-deletion` page | **Deployed** from commit `b0f6c2d` (approved and run by Darren). 47 tests and all live checks passed | Meta's crawler gets 403 from `/data-deletion`: see `PROJECT_HANDOFF.md`, section 5, item 0 |
 | 13. Outgoing email (Resend) | **In progress** (2026-12-10) | `mail.lightthemic.com` verified, key tested and stored, and the sender `noreply@mail.lightthemic.com` deployed (reported by Darren; all live checks passed). The temporary event `test-r7k2m9` was made active, but showed CDO dates and prizes. It is back in draft (reported by Darren, 2026-12-10), and the full test is **paused** until step 15 is deployed |
 | 14. Sharing address test | Written (2026-12-10). **Not run, not deployed. Needs approval** | See "Sharing address test" below |
-| 15. Event settings for any city (six fixes) | Written (2026-12-10). **Not deployed. Needs approval** | No database migration. After deploying: correct the dates, prizes and rules of `test-r7k2m9`, and paste `content/cdo-2027-rules.txt` into the CDO 2027 rules field (Darren's approval needed; the event stays in draft). See `PROJECT_HANDOFF.md`, section 5, item 00 |
+| 15. Event settings for any city (six fixes) | Committed as `af718e7`; 63 tests and the type check passed (2026-12-10). **Not deployed. Needs approval** | No database migration. After deploying: correct the dates, prizes and rules of `test-r7k2m9`, and paste `content/cdo-2027-rules.txt` into the CDO 2027 rules field (Darren's approval needed; the event stays in draft). See `PROJECT_HANDOFF.md`, section 5, item 00 |
 
 ### Sharing address test
 

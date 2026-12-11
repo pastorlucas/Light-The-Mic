@@ -127,9 +127,9 @@ The AUD tag and team domain identify the admin sign-in application. They are not
 
 ## 5. Outstanding issues
 
-00. **Event settings for any city (approved by Darren to build, 2026-12-10). Written, NOT deployed.** Claude could not run the tests; Darren runs them before the commit, so a commit that contains this text means they passed on Darren's computer.
+00. **Event settings for any city (approved by Darren to build, 2026-12-10). Written, NOT deployed.** Committed and pushed as `af718e7`. All 63 tests and the type check passed (run by Darren, 2026-12-10).
    - **Why:** the temporary event `test-r7k2m9` was active but showed CDO's Jan 11, 2027 deadline and prizes.
-   - **Cause, from the code:** nothing on the registration page was hardcoded. Creating an event copied every CDO setting, including dates and prizes. A save stores the status, dates and prizes together, so the save that opened the event contained CDO's values. Two old faults could cause that: a save from an outdated tab silently overwrote newer values, and a refused save put the old prizes back into the form. **Which one happened is not confirmed:** it needs the event's audit records from the live database (`event-results.txt`, not run yet).
+   - **Cause, from the code:** nothing on the registration page was hardcoded. Creating an event copied every CDO setting, including dates and prizes. A save stores the status, dates and prizes together, so the save that opened the event contained CDO's values. The live audit records (read 2026-12-10) show four saves of `test-r7k2m9`, and every one contained CDO's dates and prizes. So different values were never stored: an outdated tab did **not** overwrite them, and they were not saved to CDO by mistake (CDO has one save, which only added the Facebook and Messenger links). Why they were missing from the saves is not known. Refused saves leave no record, and the old form then put the stored prizes and event date back, which is one possible reason.
    - **The six fixes:**
      1. New events start with empty dates, prizes, currency, ages, finalist numbers and rules. Only general settings can be copied.
      2. Opening needs a complete event and a confirmation on a review page (`/admin/e/<event>/open`). An incomplete event takes no registrations, even if its status is active.
@@ -138,7 +138,7 @@ The AUD tag and team domain identify the admin sign-in application. They are not
      5. Country, time zone (with daylight saving time), currency, registration prefix, eligibility note, finalist wording, promotional text, phone format and home page now follow each event.
      6. `test/events.test.ts` runs events in Kenya and the United States next to CDO 2027.
    - **CDO 2027 is not changed by any of this.** It has no rules stored yet, so it cannot open until `content/cdo-2027-rules.txt` (copied from the recruitment page) is pasted into Settings. That needs Darren's approval.
-   - Its rules say voters verify with an email code only (Darren's decision, 2026-12-10). Add Facebook to the rules only once Facebook voting is approved and working. The recruitment page `CDO/artists/index.html` still says "email code or Facebook": correct it before publishing it.
+   - Its rules say voters verify with an email code only (Darren's decision, 2026-12-10). Add Facebook to the rules only once Facebook voting is approved and working. The recruitment page `CDO/artists/index.html` (not published yet) says the same. Keep the two in step.
    - The privacy notice no longer speaks only of the Philippines. Before the first event in another country, check that country's privacy and child protection requirements. The guardian rule stays at under 18 everywhere.
    - After deployment `test-r7k2m9` stops taking registrations until its settings are corrected and rules are added.
 0. **Email, Facebook and data deletion changes: DEPLOYED (approved and run by Darren) from commit `b0f6c2d`.** 47 tests and all live checks passed.
@@ -189,7 +189,7 @@ npm install                     # only if node_modules is missing
 $e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\production-setup.ps1",[ref]$null,[ref]$e); "Parse errors: $($e.Count)"; $e | % { "$($_.Extent.StartLineNumber): $($_.Message)" }
 ```
 
-**Step 2. Run the tests and type check** (no failures and no errors; there were 47 tests before `events.test.ts` was added):
+**Step 2. Run the tests and type check** (expect 63 passing, no errors):
 ```powershell
 npm test; npm run typecheck
 ```
