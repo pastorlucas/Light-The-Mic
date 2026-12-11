@@ -58,6 +58,7 @@ export async function adminRouter(app: App, segs: string[]): Promise<Response> {
   if (!can(admin, e.id, 'view')) return forbidden(a, 'You are not authorised for this event.');
   const sub = segs[2];
   if (!sub) return can(admin, e.id, 'review') ? dashboard(a, e) : redirect(`/admin/e/${e.id}/judge`);
+  if (sub === 'applications') return redirect(`/admin/e/${e.id}`);
   if (sub === 'a' && segs[3]) return can(admin, e.id, 'review') ? artistAdmin(a, e, segs[3], segs[4]) : forbidden(a);
   if (sub === 'settings') return can(admin, e.id, 'settings') ? settingsPage(a, e) : forbidden(a);
   if (sub === 'open') return can(admin, e.id, 'settings') ? openEventPage(a, e) : forbidden(a);
@@ -633,8 +634,9 @@ async function usersPage(a: AdminCtx): Promise<Response> {
     if (op === 'add') {
       const role = f('role') as Role;
       const ev = f('event_id');
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !['super_admin', 'event_admin', 'judge'].includes(role) || !ev) return redirect(back('/admin/users', undefined, 'Please fill in all fields.'));
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !['super_admin', 'event_admin', 'coordinator', 'judge'].includes(role) || !ev) return redirect(back('/admin/users', undefined, 'Please fill in all fields.'));
       if (role === 'super_admin' && ev !== '*') return redirect(back('/admin/users', undefined, 'Super admins apply to all events (*).'));
+      if (role === 'coordinator' && ev === '*') return redirect(back('/admin/users', undefined, 'Please choose one event for a coordinator.'));
       await db.batch([
         db.prepare('INSERT INTO admin_users (email, name, active, created_at) VALUES (?,?,1,?) ON CONFLICT(email) DO UPDATE SET name = excluded.name, active = 1').bind(email, f('name') || email, t),
         db.prepare('INSERT INTO role_assignments (email, event_id, role, notify_new, created_at) VALUES (?,?,?,?,?) ON CONFLICT(email, event_id, role) DO UPDATE SET notify_new = excluded.notify_new').bind(email, ev, role, f('notify_new') === 'on' ? 1 : 0, t),
@@ -675,7 +677,7 @@ ${users.results.map(
 <form method="post" class="form-section stack"><h2>Add a person</h2><input type="hidden" name="op" value="add">
 <label>Email (as used to sign in)<input name="email" type="email" required></label>
 <label>Name<input name="name" required></label>
-<label>Role<select name="role"><option value="event_admin">Event admin (local administrator)</option><option value="judge">Judge</option><option value="super_admin">Super admin (all events)</option></select></label>
+<label>Role<select name="role"><option value="coordinator">Coordinator (applications, consent, messages, promo)</option><option value="event_admin">Event admin (also settings, votes and finalists)</option><option value="judge">Judge</option><option value="super_admin">Super admin (all events)</option></select></label>
 <label>Event<select name="event_id">${events.map((e) => html`<option value="${e.id}">${e.name}</option>`)}<option value="*">* All events (super admin only)</option></select></label>
 <label class="check-row"><input type="checkbox" name="notify_new" checked><span>Email them when a new application arrives</span></label>
 <button class="btn btn-primary">Add</button></form>`,

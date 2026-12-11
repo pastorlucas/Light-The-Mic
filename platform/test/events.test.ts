@@ -331,6 +331,56 @@ test('home page: one open event opens directly, several are listed, private test
   assert.ok(!home.includes('New York'));
 });
 
+test('coordinator: reviews one event, and cannot touch settings, votes, results, users or other events', async () => {
+  const h = setup();
+  const COORD = 'coordinator@example.org';
+  const as = (path: string, fields?: Record<string, string>) =>
+    h.request(path, { admin: COORD, now: TIMES.registration, ...(fields ? { method: 'POST', body: new URLSearchParams(fields) } : {}) });
+  // As in production. Without these links the dashboard shows a notice that points to Settings.
+  h.sqlite.exec(`UPDATE events SET config = json_set(config, '$.facebook_page_url', 'https://www.facebook.com/lightthemic/', '$.messenger_url', 'https://m.me/lightthemic') WHERE id = 'cdo-2027'`);
+  const person = { op: 'add', email: COORD, name: 'Coordinator', role: 'coordinator', notify_new: 'on' };
+  assert.ok(loc(await post(h, '/admin/users', { ...person, event_id: '*' })).includes('choose one event'));
+  assert.equal((await as('/admin')).status, 403, 'no account yet');
+  assert.ok(loc(await post(h, '/admin/users', { ...person, event_id: 'cdo-2027' })).includes('Added coordinator'));
+  assert.throws(() => h.sqlite.exec(`INSERT INTO role_assignments VALUES ('${COORD}', '*', 'coordinator', 0, 'x')`), /CHECK/);
+  await createOpen(h, 'nairobi-2028', NAIROBI);
+
+  const minor = { stageName: 'Young Singer', dob: '2010-03-03', guardianName: 'Lorna Reyes', guardianRelationship: 'Mother', guardianMobile: '09181234567', guardianConsent: 'on' };
+  assert.equal((await register(h, 'cdo-2027', TIMES.registration, minor)).data.regNumber, 'LTM-CDO-0001');
+  const other = await register(h, 'nairobi-2028', '2028-07-01T09:00:00.000Z', { stageName: 'Amani', country: 'Kenya', mobile: '+254 712 345 678', dob: '2008-01-01' });
+  assert.equal(other.data.regNumber, 'LTM-NBO-0001', JSON.stringify(other.data));
+  const artist = (event: string) => (h.sqlite.prepare('SELECT id FROM artists WHERE event_id = ?').get(event) as { id: string }).id;
+  const [id, otherId] = [artist('cdo-2027'), artist('nairobi-2028')];
+
+  // Her work: applications, guardian consent, approval, communication and promotional materials.
+  assert.equal((await as('/admin')).headers.get('Location'), '/admin/e/cdo-2027');
+  assert.equal((await as('/admin/e/cdo-2027/applications')).headers.get('Location'), '/admin/e/cdo-2027');
+  const list = await (await as('/admin/e/cdo-2027')).text();
+  assert.ok(list.includes('Young Singer') && list.includes('/promo"'));
+  for (const hidden of ['/votes"', '/results"', '/settings"', '/export"', '/judge"', '/admin/users"']) assert.ok(!list.includes(hidden), hidden);
+  for (const path of ['promo', 'audit', `a/${id}`]) assert.equal((await as(`/admin/e/cdo-2027/${path}`)).status, 200, path);
+  assert.equal((await as(`/media/photo/${id}`)).status, 200);
+  assert.ok(loc(await as(`/admin/e/cdo-2027/a/${id}/approve`, {})).includes('guardian consent has not been verified'));
+  const guardian = h.sqlite.prepare('SELECT id FROM guardians WHERE artist_id = ?').get(id) as { id: number };
+  assert.ok(loc(await as(`/admin/e/cdo-2027/a/${id}/guardian`, { guardian_id: String(guardian.id), method: 'call' })).includes('consent verified'));
+  assert.ok(loc(await as(`/admin/e/cdo-2027/a/${id}/contact`, { contact_status: 'connected' })).includes('Communication saved'));
+  assert.ok(loc(await as(`/admin/e/cdo-2027/a/${id}/approve`, {})).includes('Approved'));
+
+  // Everything else is refused, and nothing changes.
+  const state = () => JSON.stringify(['events', 'prizes', 'votes', 'voters', 'artists', 'admin_users', 'role_assignments', 'audit_log'].map((t) => h.sqlite.prepare(`SELECT * FROM ${t}`).all()));
+  const before = state();
+  const denied = ['/admin/users', ...['settings', 'open', 'votes', 'results', 'judge', 'export', 'export/artists.csv'].map((p) => `/admin/e/cdo-2027/${p}`),
+    ...['', '/applications', '/promo', '/settings', `/a/${otherId}`].map((p) => `/admin/e/nairobi-2028${p}`), `/admin/e/cdo-2027/a/${otherId}`];
+  for (const path of denied) {
+    assert.equal((await as(path)).status, 403, path);
+    assert.equal((await as(path, { op: 'add', confirm: 'on', status: 'draft', settings_version: version(h, 'cdo-2027') })).status, 403, `POST ${path}`);
+  }
+  assert.equal((await as(`/admin/e/nairobi-2028/a/${otherId}/approve`, {})).status, 403);
+  assert.equal((await as('/admin/api/e/_new/create', { id: 'mine-2028', name: 'Mine' })).status, 403);
+  assert.equal((await as(`/admin/api/e/nairobi-2028/a/${otherId}/comm`, {})).status, 403);
+  assert.equal(state(), before);
+});
+
 test('CDO 2027 can open only after its rules are added, and adding them changes nothing else', async () => {
   const h = setup({}, { devSeed: false });
   h.sqlite.exec(`INSERT INTO admin_users (email, name, active, created_at) VALUES ('${SUPER}', 'Super', 1, 'x');

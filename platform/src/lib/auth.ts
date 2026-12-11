@@ -89,7 +89,7 @@ export async function adminEmail(req: Request, env: Env): Promise<string | null>
 
 // ---------- Roles ----------
 
-export type Role = 'super_admin' | 'event_admin' | 'judge';
+export type Role = 'super_admin' | 'event_admin' | 'coordinator' | 'judge';
 export type Permission = 'view' | 'review' | 'settings' | 'users' | 'judge' | 'finalize' | 'export' | 'votes';
 
 export interface Admin {
@@ -116,6 +116,8 @@ export function rolesFor(admin: Admin, eventId: string): Set<Role> {
 const PERMS: Record<Role, Permission[]> = {
   super_admin: ['view', 'review', 'settings', 'users', 'judge', 'finalize', 'export', 'votes'],
   event_admin: ['view', 'review', 'settings', 'finalize', 'export', 'votes'],
+  // Applications, guardian consent, communication and promo materials. No settings, opening, votes, results or export.
+  coordinator: ['view', 'review'],
   judge: ['view', 'judge'],
 };
 
@@ -132,7 +134,7 @@ export async function notifyList(db: D1Database, eventId: string): Promise<strin
   const r = await db
     .prepare(
       `SELECT DISTINCT ra.email FROM role_assignments ra JOIN admin_users u ON u.email = ra.email
-       WHERE u.active = 1 AND ra.notify_new = 1 AND ra.role IN ('super_admin','event_admin') AND (ra.event_id = ? OR ra.event_id = '*')`,
+       WHERE u.active = 1 AND ra.notify_new = 1 AND ra.role IN ('super_admin','event_admin','coordinator') AND (ra.event_id = ? OR ra.event_id = '*')`,
     )
     .bind(eventId)
     .all<{ email: string }>();

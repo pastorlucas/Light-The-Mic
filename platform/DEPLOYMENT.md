@@ -86,6 +86,7 @@ The script refuses to overwrite `HASH_SALT` or `STATUS_SECRET` once they exist.
 **Database migrations** (applied by the script, in order):
 - `0001_init.sql`: all tables
 - `0002_registration_keys.sql`: duplicate-registration protection
+- `0003_coordinator_role.sql`: the coordinator role
 
 Then the CDO 2027 event and its prizes are seeded **as draft**, plus one super admin.
 
