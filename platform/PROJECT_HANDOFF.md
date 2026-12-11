@@ -14,7 +14,7 @@ Checkpoint written **2026-12-10 (evening)**. Read this first when resuming. `DEP
 
 **Launch focus (Darren, 2026-12-10):** no further development before CDO registration opens, unless a launch-blocking problem is found.
 
-**Live test with `test-r7k2m9` (reported by Darren, 2026-12-10):** adult registration, confirmation email, sender and private status link passed. Guardian consent, approval and email voting still to be reported. The live website and the 500 Peso Challenge have not been changed.
+**Live test with `test-r7k2m9` (reported by Darren, 2026-12-10):** adult and under-18 registration, guardian verification, approval, all emails and the first email vote passed. The live database (11:19 PM) held exactly one vote, counted, for `LTM-TEST-0002`. Only one voting code had been sent by then, so the refused second vote did not go through a new email verification: confirm that case live before voting opens on January 11 (automated tests cover it). The live website and the 500 Peso Challenge have not been changed.
 
 ---
 
@@ -139,11 +139,22 @@ The AUD tag and team domain identify the admin sign-in application. They are not
 
 ## 5. Outstanding issues
 
-000. **Registration security check fix (2026-12-10). Written, NOT deployed; needs Darren's approval.** In the live test, resubmitting the form always failed with "Please complete the security check and try again", although Turnstile showed "Success!".
+**MUST BE RESOLVED BEFORE CDO VOTING OPENS (January 11, 2027, 6:00 PM PHT). Voting opens by itself at that time once the event is active.**
+   - **What happened (live test, 2026-12-10):** Darren reports voting first for Test Adult One (`LTM-TEST-0001`), and a second vote being refused. The live database (read 11:19 PM and 11:35 PM Central) holds one counted vote, for Test Youth One (`LTM-TEST-0002`, slug `test-youth-one`), and none for Test Adult One.
+   - **Also:** only one voting code was ever sent, so the second vote was probably refused by the page remembering the first, not by a new email verification. That case is covered by automated tests but has not been seen live.
+   - **Code review:** the page, the vote request, the stored vote and the thank-you message all use the same artist address. No way for a vote to reach another artist was found. The likely explanation is that Test Youth One's page was open, but this is **not proven**.
+   - **To resolve:** in the test event, with voting open, vote on `/test-r7k2m9/test-adult-one` in a new private window and note the name in the thank-you message. Then, in another new private window, vote on `/test-r7k2m9/test-youth-one` with the same email and a new code: it must be refused. Read the live `votes` table and confirm the new vote is for `LTM-TEST-0001`. If it is not, do not let voting open: fix the cause first.
+
+0000. **Promotional graphics upgrade (design approved and deployment authorized by Darren, 2026-12-11).** The promo page (`/admin/e/<event>/promo`) has live previews, single downloads and **Generate All Materials (ZIP)**: Facebook post, Story, website banner, A4 flyer at 300 dpi and a plain QR code.
+   - Code: `public/static/js/promo-recruit.js`. Official artwork: `public/static/promo/logo.webp` and `default-background.png`. Every event detail comes from the event settings. Artist posters (`promo.js`) keep their old design.
+   - Every QR code is decoded before download. It must be drawn in whole pixels: fractions left pale lines in the A4 code, and the check refused it. `test/promo.test.ts` covers this with the real QR libraries.
+   - The background is 1672 x 941 pixels, so the photo is soft on the A4 flyer. Replace it with one at least 4000 pixels wide when available, keeping the same composition.
+
+000. **Registration security check fix (2026-12-10). DEPLOYED from `dd57133`; 69 tests and the live checks passed, and the under-18 registration then worked (reported by Darren).** In the live test, resubmitting the form always failed with "Please complete the security check and try again", although Turnstile showed "Success!".
    - **Cause:** a Turnstile token works once, and the server uses it up even when it then refuses the form. The page never asked for a new token, so every later attempt sent the used one.
    - **Fix** (`public/static/js/common.js`, shared by every event): each attempt waits for an unused token, and the check is renewed after every attempt. Entries and the photo stay in the form. A double tap sends once. The server check is unchanged and still required. In `vote.js`, a lost connection no longer leaves the voting button stuck.
-   - **Tests:** `test/security-check.test.ts` runs the real script against the real Worker with single-use tokens. It does not test Cloudflare's own widget: repeat the live test after deploying.
-   - **Adult approval email not received:** under investigation. The code path is covered by a test; the live delivery record is needed.
+   - **Tests:** `test/security-check.test.ts` runs the real script against the real Worker with single-use tokens. It does not test Cloudflare's own widget.
+   - **Adult approval email:** resolved. All emails arrived (reported by Darren). Yahoo put one in spam; Gmail delivered to the inbox. Tell artists and voters to check spam.
 
 00. **Event settings for any city (approved by Darren to build, 2026-12-10). DEPLOYED from `b6e3409`; all live checks passed (reported by Darren).** Committed and pushed as `af718e7`. All 63 tests and the type check passed (run by Darren, 2026-12-10).
    - **Why:** the temporary event `test-r7k2m9` was active but showed CDO's Jan 11, 2027 deadline and prizes.

@@ -1,5 +1,5 @@
 /* Promotional graphics generated in the browser with Canvas.
-   Personal voting QR codes, Facebook posters, Stories, preview cards and recruitment materials.
+   Personal voting QR codes, Facebook posters, Stories and preview cards (recruitment materials: promo-recruit.js).
    Every QR code is decoded (jsQR) and compared with its production URL before a file is offered. */
 (function () {
   'use strict';
@@ -11,7 +11,6 @@
   var MUTED = '#c9c5bb';
   var DISPLAY = '"Anton", Impact, "Arial Narrow Bold", "Arial Black", sans-serif';
   var BODY = 'Arial, Helvetica, sans-serif';
-  var bgImage = null;
 
   function fontsReady() {
     if (!document.fonts || !document.fonts.load) return Promise.resolve();
@@ -36,9 +35,23 @@
     return { n: qr.getModuleCount(), dark: function (r, c) { return qr.isDark(r, c); } };
   }
 
+  /* Always drawn in whole pixels, also on an enlarged canvas (ctx.unit pixels per drawing unit, as on the A4 flyer).
+     Squares that end between two pixels leave pale lines inside the black areas, and then the code cannot be read. */
   function drawQR(ctx, text, x, y, size) {
+    var unit = ctx.unit || 1;
+    if (unit !== 1) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      var px = pixelQR(ctx, text, Math.round(x * unit), Math.round(y * unit), Math.round(size * unit));
+      ctx.restore();
+      return { x: px.x / unit, y: px.y / unit, size: px.size / unit, text: text };
+    }
+    return pixelQR(ctx, text, x, y, size);
+  }
+
+  function pixelQR(ctx, text, x, y, size) {
     var m = qrMatrix(text);
-    var quiet = 4;
+    var quiet = 4; // the empty border that the QR standard asks for
     var total = m.n + quiet * 2;
     var cell = Math.floor(size / total);
     var real = cell * total;
@@ -68,11 +81,6 @@
   function background(ctx, w, h) {
     ctx.fillStyle = BLACK;
     ctx.fillRect(0, 0, w, h);
-    if (bgImage) {
-      cover(ctx, bgImage, 0, 0, w, h);
-      ctx.fillStyle = 'rgba(8,8,8,0.72)';
-      ctx.fillRect(0, 0, w, h);
-    }
     var g = ctx.createRadialGradient(w * 0.85, h * 0.1, 0, w * 0.85, h * 0.1, Math.max(w, h) * 0.7);
     g.addColorStop(0, 'rgba(243,189,66,0.28)');
     g.addColorStop(1, 'rgba(243,189,66,0)');
@@ -258,121 +266,12 @@
     return { canvas: c, ctx: ctx, qr: [box] };
   }
 
-  // ---------- Recruitment templates ----------
-  function recruitBody(ctx, w, opts) {
-    var cx = opts.center ? w / 2 : 60;
-    var al = opts.center ? 'center' : 'left';
-    var maxW = w - 120;
-    textAt(ctx, D.intro.toUpperCase(), cx, opts.y[0], { size: opts.s[0], fit: maxW, align: al });
-    textAt(ctx, D.headline.toUpperCase(), cx, opts.y[1], { size: opts.s[1], fit: maxW, color: GOLD, align: al });
-    textAt(ctx, 'WIN', cx, opts.y[2], { size: opts.s[2], align: al });
-    textAt(ctx, D.grandPrize, cx, opts.y[3], { size: opts.s[3], fit: maxW, color: GOLD, align: al });
-    textAt(ctx, 'GRAND PRIZE!', cx, opts.y[4], { size: opts.s[4], align: al });
-    textAt(ctx, D.totalPrizes + ' IN TOTAL CASH PRIZES!', cx, opts.y[5], { size: opts.s[5], fit: maxW, align: al });
-    textAt(ctx, D.tagline, cx, opts.y[6], { size: opts.s[6], family: BODY, weight: 700, color: GOLD, align: al });
-  }
-
-  function recruitPost() {
-    var w = 1080, h = 1350;
-    var c = canvas(w, h), ctx = c.getContext('2d');
-    background(ctx, w, h);
-    wordmark(ctx, 60, 90, 36);
-    textAt(ctx, D.shortName.toUpperCase(), w - 60, 90, { size: 34, color: GOLD, align: 'right' });
-    recruitBody(ctx, w, { y: [250, 370, 500, 790, 890, 975, 1040], s: [90, 124, 84, 330, 96, 60, 40] });
-    var box = drawQR(ctx, D.recruitmentUrl, 60, 1080, 230);
-    textAt(ctx, D.registerLine.toUpperCase(), 320, 1130, { size: 40, fit: 700, color: GOLD });
-    textAt(ctx, 'Scan to register · ' + shortUrl(D.recruitmentUrl), 320, 1172, { size: 24, family: BODY, fit: 700 });
-    wrap(ctx, 'Live event: ' + D.dateLine, 320, 1220, 700, 30, '700 24px ' + BODY, WHITE);
-    wrap(ctx, D.venue + ', ' + D.city, 320, 1285, 700, 30, '22px ' + BODY, MUTED);
-    return { canvas: c, ctx: ctx, qr: [box] };
-  }
-
-  function recruitStory() {
-    var w = 1080, h = 1920;
-    var c = canvas(w, h), ctx = c.getContext('2d');
-    background(ctx, w, h);
-    wordmark(ctx, 60, 140, 44);
-    textAt(ctx, D.shortName.toUpperCase(), w - 60, 140, { size: 42, color: GOLD, align: 'right' });
-    recruitBody(ctx, w, { center: true, y: [380, 520, 700, 1010, 1120, 1210, 1290], s: [110, 140, 100, 360, 110, 64, 46] });
-    var box = drawQR(ctx, D.recruitmentUrl, 390, 1350, 300);
-    textAt(ctx, 'SCAN TO REGISTER', w / 2, 1720, { size: 48, color: GOLD, align: 'center' });
-    textAt(ctx, D.registerLine, w / 2, 1780, { size: 34, family: BODY, weight: 700, align: 'center', fit: 960 });
-    wrap(ctx, D.dateLine + ' · ' + D.venue, w / 2, 1835, 960, 34, '26px ' + BODY, MUTED, 'center');
-    return { canvas: c, ctx: ctx, qr: [box] };
-  }
-
-  function recruitBanner() {
-    var w = 1200, h = 630;
-    var c = canvas(w, h), ctx = c.getContext('2d');
-    background(ctx, w, h);
-    wordmark(ctx, 60, 70, 30);
-    textAt(ctx, (D.intro + ' ' + D.headline).trim().toUpperCase(), 60, 160, { size: 64, fit: 760, color: GOLD });
-    textAt(ctx, 'WIN', 60, 250, { size: 60 });
-    textAt(ctx, D.grandPrize, 60, 400, { size: 170, fit: 760, color: GOLD });
-    textAt(ctx, 'GRAND PRIZE · ' + D.totalPrizes + ' TOTAL', 60, 470, { size: 50, fit: 760 });
-    textAt(ctx, D.tagline, 60, 530, { size: 32, family: BODY, weight: 700, color: GOLD });
-    textAt(ctx, D.registerLine + ' · ' + D.dateLine, 60, 585, { size: 22, family: BODY, fit: 760 });
-    var box = drawQR(ctx, D.recruitmentUrl, 880, 150, 270);
-    textAt(ctx, 'SCAN TO REGISTER', 1015, 460, { size: 30, color: GOLD, align: 'center' });
-    return { canvas: c, ctx: ctx, qr: [box] };
-  }
-
-  function recruitFlyer() {
-    var W = 2480, H = 3508, w = 1080, h = Math.round(H * (1080 / W));
-    var scale = W / w;
-    var c = canvas(W, H), ctx = c.getContext('2d');
-    ctx.scale(scale, scale);
-    background(ctx, w, h);
-    wordmark(ctx, 60, 80, 34);
-    textAt(ctx, D.shortName.toUpperCase(), w - 60, 80, { size: 32, color: GOLD, align: 'right' });
-    recruitBody(ctx, w, { y: [200, 310, 420, 660, 750, 820, 880], s: [80, 112, 74, 270, 86, 54, 36] });
-    var prizes = (D.prizes || []).map(function (p) { return p.label + ' ' + p.amount; }).join('   ·   ');
-    if (prizes) textAt(ctx, prizes, 60, 935, { size: 26, family: BODY, weight: 700, fit: 960 });
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.fillRect(60, 965, w - 120, 250);
-    textAt(ctx, 'HOW TO JOIN', 90, 1015, { size: 40, color: GOLD });
-    var lines = [
-      'Christian artists aged ' + D.ages + ': solo artists and groups welcome',
-      'Register online and submit a public YouTube or Facebook performance video link',
-      D.registerLine,
-      D.votingLine + ': one verified vote per person per day',
-      D.finalistsLine + ' on ' + D.dateLine,
-    ];
-    var y = 1058;
-    lines.forEach(function (l) { y = wrap(ctx, '•  ' + l, 90, y, w - 180, 30, '22px ' + BODY, WHITE); });
-    var box = drawQR(ctx, D.recruitmentUrl, 60, 1250, 230);
-    textAt(ctx, 'SCAN TO REGISTER', 320, 1300, { size: 40, color: GOLD });
-    textAt(ctx, shortUrl(D.recruitmentUrl), 320, 1340, { size: 24, family: BODY, fit: 700 });
-    wrap(ctx, D.venue + ', ' + D.city, 320, 1390, 700, 30, '700 22px ' + BODY, WHITE);
-    wrap(ctx, D.tagline, 320, 1450, 700, 30, '22px ' + BODY, MUTED);
-    return { canvas: c, ctx: ctx, qr: [box], scale: scale };
-  }
-
-  function recruitQR() {
-    var size = 1200;
-    var c = canvas(size, size + 140), ctx = c.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, c.width, c.height);
-    var box = drawQR(ctx, D.recruitmentUrl, 0, 0, size);
-    ctx.fillStyle = '#000';
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 52px ' + BODY;
-    ctx.fillText('Register: ' + D.eventName, size / 2, size + 60);
-    ctx.font = '30px ' + BODY;
-    ctx.fillText(shortUrl(D.recruitmentUrl), size / 2, size + 110);
-    return { canvas: c, ctx: ctx, qr: [box] };
-  }
-
+  // Recruitment graphics add their own templates: see promo-recruit.js.
   var TEMPLATES = {
     qr: { fn: drawArtistQR, name: 'voting-qr', type: 'image/png' },
     poster: { fn: drawArtistPoster, name: 'facebook-poster', type: 'image/jpeg' },
     story: { fn: drawArtistStory, name: 'facebook-story', type: 'image/jpeg' },
     og: { fn: drawArtistOg, name: 'preview-card', type: 'image/jpeg' },
-    'recruit-post': { fn: recruitPost, name: 'recruitment-post', type: 'image/jpeg' },
-    'recruit-story': { fn: recruitStory, name: 'recruitment-story', type: 'image/jpeg' },
-    'recruit-banner': { fn: recruitBanner, name: 'recruitment-banner', type: 'image/jpeg' },
-    'recruit-flyer': { fn: recruitFlyer, name: 'recruitment-flyer-a4', type: 'image/jpeg' },
-    'recruit-qr': { fn: recruitQR, name: 'recruitment-qr', type: 'image/png' },
   };
 
   async function render(kind) {
@@ -386,19 +285,27 @@
     }
     var blob = await new Promise(function (res) { out.canvas.toBlob(res, t.type, 0.92); });
     if (!blob) throw new Error('Could not create the image.');
-    return { blob: blob, canvas: out.canvas, name: t.name, type: t.type, verified: out.qr.length > 0 };
+    return { blob: blob, canvas: out.canvas, fileName: fileName(t.name + (t.type === 'image/png' ? '.png' : '.jpg')), type: t.type, verified: out.qr.length > 0 };
   }
 
-  function download(result) {
-    var base = D.artist ? D.artist.slug + '-' : (D.shortName || 'ltm').toLowerCase().replace(/\W+/g, '-') + '-';
-    var ext = result.type === 'image/png' ? '.png' : '.jpg';
-    var url = URL.createObjectURL(result.blob);
+  function fileName(name) {
+    return (D.artist ? D.artist.slug : (D.shortName || 'ltm').toLowerCase().replace(/\W+/g, '-')) + '-' + name;
+  }
+
+  /** Offers a file as a download and returns its address. */
+  function save(blob, name) {
+    var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = base + result.name + ext;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
+    return url;
+  }
+
+  function download(result) {
+    var url = save(result.blob, result.fileName);
     // In-app browsers often block downloads: also show the image so it can be long-pressed and saved.
     var holder = document.querySelector('[data-promo-output]');
     if (!holder) {
@@ -416,21 +323,18 @@
   }
 
   var LTMPromo = {
+    data: D,
+    templates: TEMPLATES,
     render: render,
+    save: save,
+    fileName: fileName,
     ogBlob: async function () { return (await render('og')).blob; },
+    kit: { canvas: canvas, loadImage: loadImage, drawQR: drawQR, shortUrl: shortUrl },
   };
   window.LTMPromo = LTMPromo;
 
   document.addEventListener('DOMContentLoaded', function () {
     var status = document.querySelector('[data-promo-status]');
-    var bg = document.querySelector('[data-promo-bg]');
-    if (bg) {
-      bg.addEventListener('change', function () {
-        var f = bg.files && bg.files[0];
-        if (!f) { bgImage = null; return; }
-        loadImage(URL.createObjectURL(f)).then(function (img) { bgImage = img; });
-      });
-    }
     document.querySelectorAll('[data-promo]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
         btn.disabled = true;

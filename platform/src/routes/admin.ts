@@ -765,24 +765,31 @@ async function promoPage(a: AdminCtx, e: EventRec): Promise<Response> {
     return adminPage(a, e, 'Promotional materials', html`<h1>Recruitment graphics</h1>
 <div class="notice warn">Graphics are available once the event is set up. Still needed: ${missing.join('; ')}. <a href="/admin/e/${e.id}/settings">Open Settings</a></div>`);
   }
-  const data = { ...promoBase(a.env, e, 'Public voting'), artist: null };
+  // The official Light The Mic artwork, the same for every event. The event's own details come from its settings.
+  const brand = { logo: '/static/promo/logo.webp', background: '/static/promo/default-background.png' };
+  const data = { ...promoBase(a.env, e, 'Public voting'), artist: null, brand };
+  const views = [['recruit-post', 'Facebook post 1080×1350'], ['recruit-story', 'Facebook Story 1080×1920'], ['recruit-banner', 'Website banner 1200×630'], ['recruit-flyer', 'A4 flyer (300 dpi)'], ['recruit-qr', 'QR code']];
   return adminPage(
     a,
     e,
     'Promotional materials',
     html`<h1>Recruitment graphics</h1>
-<p class="hint">Generated from this event's settings (dates, venue, prizes) with a QR code to <b>${data.recruitmentUrl}</b>. Every QR code is decoded and verified before download. Test-scan one with a phone before printing.</p>
-<label>Background photo (optional)<input type="file" accept="image/*" data-promo-bg></label>
-<div class="promo-buttons">
-  <button class="btn btn-primary" type="button" data-promo="recruit-post">Facebook post 1080×1350</button>
-  <button class="btn btn-primary" type="button" data-promo="recruit-story">Facebook Story 1080×1920</button>
-  <button class="btn btn-primary" type="button" data-promo="recruit-banner">Website / link banner 1200×630</button>
-  <button class="btn btn-primary" type="button" data-promo="recruit-flyer">Printable A4 flyer (300 dpi)</button>
-  <button class="btn btn-outline" type="button" data-promo="recruit-qr">Recruitment QR code</button>
+<p class="hint">Made from this event's <a href="/admin/e/${e.id}/settings">settings</a> (dates, venue, prizes, ages, promotional text), with a QR code to <b>${data.recruitmentUrl}</b>. Every QR code is decoded and checked before download. Test-scan one with a phone before printing.</p>
+<div data-promo-studio>
+  <div class="chips" role="group" aria-label="Format to preview">${views.map(([kind, label]) => html`<button class="chip" type="button" data-promo-view="${kind}" aria-pressed="false">${label}</button>`)}</div>
+  <p class="promo-status" data-promo-status role="status" aria-live="polite"></p>
+  <div class="promo-stage"><img data-promo-image alt="Preview of the selected format" hidden></div>
+  <div class="promo-buttons">
+    <button class="btn btn-primary" type="button" data-promo-all>Generate All Materials (ZIP)</button>
+    <button class="btn btn-outline" type="button" data-promo-download disabled>Download this format only</button>
+  </div>
+  <section class="panel stack">
+    <label>Use a different background photo (optional)<input type="file" accept="image/*" data-promo-bg></label>
+    <p class="hint">Used only in this browser tab and never uploaded. Keep the main subject near the centre, because each format crops the photo differently.</p>
+    <p><button class="btn btn-outline small" type="button" data-promo-bg-reset disabled>Back to the official background</button></p>
+  </section>
 </div>
-<p class="promo-status" data-promo-status role="status" aria-live="polite"></p>
-<canvas class="promo-preview" data-promo-preview width="10" height="10" aria-hidden="true"></canvas>
 ${jsonScript('promo-data', data)}`,
-    { scripts: ['/static/vendor/qrcode.js', '/static/vendor/jsQR.js', '/static/js/promo.js'] },
+    { scripts: ['/static/vendor/qrcode.js', '/static/vendor/jsQR.js', '/static/js/promo.js', '/static/js/promo-recruit.js'] },
   );
 }

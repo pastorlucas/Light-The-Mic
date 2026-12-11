@@ -119,6 +119,7 @@ To test on a phone over your Wi-Fi, run `npx wrangler dev --ip 0.0.0.0` and open
   - voting days follow each event's own midnight, also when the clocks change
   - registration prefixes are unique
   - the home page never shows unlisted events
+- `promo.test.ts` runs the recruitment graphics generator with two different events: only the event's own details appear, everything fits, the real QR checker reads every QR code, and the ZIP file is valid
 - `security-check.test.ts` runs the registration form's browser script with single-use security check tokens: applicants can correct mistakes and resubmit, and a used token is never accepted
 
 ## Credentials and accounts still needed (all free tiers; nothing purchased)

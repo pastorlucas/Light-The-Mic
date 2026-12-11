@@ -168,7 +168,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold); outline: 
 .promo-status[data-state=error] { color: var(--bad); font-weight: 700; }
 .promo-status[data-state=success] { color: var(--ok); }
 .promo-output img { display: block; max-width: 100%; max-height: 70vh; margin-top: 10px; border: 1px solid var(--line); }
-.promo-preview { display: none; }
+.promo-stage { min-height: 200px; margin: 12px 0; border: 1px solid var(--line); background: #000; }
+.promo-stage img { display: block; max-width: 100%; max-height: 85vh; margin: 0 auto; }
 .prose h2 { margin-top: 1.4em; font-size: 1.5rem; }
 
 /* Admin */
@@ -187,6 +188,7 @@ body.admin { font-size: .95rem; }
 .chips { display: flex; gap: 6px; overflow-x: auto; margin: 12px 0; padding-bottom: 4px; }
 .chip { flex: 0 0 auto; padding: 8px 10px; border: 1px solid var(--line); color: var(--white); font-size: .78rem; text-decoration: none; white-space: nowrap; }
 .chip.active { border-color: var(--gold); color: var(--gold); }
+button.chip { background: none; font-family: inherit; cursor: pointer; }
 .search { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 12px; }
 .app-list { display: grid; gap: 8px; }
 .app-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--white); text-decoration: none; }
