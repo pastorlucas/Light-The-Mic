@@ -56,7 +56,8 @@
     } catch (e) { me = null; }
     if (me && me.votedToday) {
       btn.disabled = true;
-      btn.textContent = 'You voted today ✔';
+      // Never a tick on the page of an artist who did not get the vote.
+      btn.textContent = me.votedToday.slug === slug ? 'You voted for ' + stageName + ' today ✔' : 'Your vote today went to ' + me.votedToday.stageName;
       setStatus('Today you voted for ' + me.votedToday.stageName + '. You can vote again after midnight' + (me.timezoneLabel ? ' (' + me.timezoneLabel + ')' : '') + '.', 'success');
     }
   }
@@ -66,7 +67,7 @@
     panel.innerHTML = '';
     var h = document.createElement('p');
     h.className = 'vote-panel-title';
-    h.textContent = 'Verify once to vote. It keeps voting fair: one vote per person per day.';
+    h.textContent = 'You are voting for ' + stageName + '. Verify once to vote. It keeps voting fair: one vote per person per day.';
     panel.appendChild(h);
     if (box.dataset.facebook) {
       var fb = document.createElement('a');
@@ -112,6 +113,7 @@
       '<label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>' +
       '<button class="btn btn-primary" type="submit">Verify and vote</button>' +
       '<button class="btn btn-link small" type="button" data-back>Use a different email</button>';
+    form.querySelector('button[type=submit]').textContent = 'Verify and vote for ' + stageName;
     form.querySelector('.vote-panel-title').textContent = 'We sent a code to ' + email + '. Check your inbox (and spam folder).';
     panel.appendChild(form);
     if (devCode) { form.code.value = devCode; setStatus('Development mode: code ' + devCode + ' filled in automatically.'); }
@@ -143,14 +145,14 @@
     var r = await post(api + '/vote', { slug: slug, turnstile: token });
     panel.hidden = true;
     if (r.ok) {
-      btn.textContent = 'You voted today ✔';
+      btn.textContent = 'You voted for ' + (r.data.stageName || stageName) + ' today ✔';
       setStatus(r.data.message || 'Thank you for voting!', 'success');
-      var share = document.querySelector('[data-share-root]');
-      if (share && share.scrollIntoView) share.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // The voter must see who got the vote, so the page stays at the message.
+      if (statusEl.scrollIntoView) statusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (r.status === 401) { btn.disabled = false; showVerify(); setStatus(''); return; }
-    if (r.data.alreadyVoted) { btn.textContent = 'You voted today ✔'; setStatus(r.data.error, 'success'); return; }
+    if (r.data.alreadyVoted) { btn.textContent = 'You already voted today'; setStatus(r.data.error, 'success'); return; }
     btn.disabled = false;
     setStatus(r.data.error || 'Your vote could not be recorded. Please try again.', 'error');
   }
@@ -167,5 +169,4 @@
     if (params.get('fb') === 'ok' && pending === slug && me && me.verified && !me.votedToday) castVote();
     else if (params.get('fb') === 'error') setStatus('Facebook verification did not complete. Please try again or use email.', 'error');
   });
-  void stageName;
 })();
